@@ -50,6 +50,10 @@ public:
   void addOffset(int offset);
   void removeOffset();
 
+  QString getFormula() const;
+  void setFormula(const QString& formula);
+  static bool typeSupportsFormula(Common::MemType type);
+
   QString getStructName() const;
   void setStructName(QString structName);
 
@@ -68,6 +72,7 @@ public:
   Common::MemOperationReturnCode readMemoryFromRAM();
 
   std::string getStringFromMemory() const;
+  std::string getDisplayStringFromMemory() const;
   Common::MemOperationReturnCode writeMemoryFromString(const std::string& inputString);
 
   void readFromJson(const QJsonObject& json);
@@ -91,6 +96,7 @@ private:
   size_t m_freezeMemSize = 0;
   size_t m_length = 1;
   QString m_structName;
+  QString m_formula;
   u32 m_curActualAddress;
   MemWatchEntry* m_containerEntry{};
   size_t m_collectionCount = 1;

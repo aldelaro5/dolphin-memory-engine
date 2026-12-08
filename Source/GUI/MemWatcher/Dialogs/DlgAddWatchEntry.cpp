@@ -12,6 +12,7 @@
 #include <QtGlobal>
 #include <sstream>
 
+#include "../../../Common/ExpressionEvaluator.h"
 #include "../../../DolphinProcess/DolphinAccessor.h"
 #include "../../GUICommon.h"
 
@@ -81,6 +82,17 @@ void DlgAddWatchEntry::initialiseWidgets()
 
   m_txbLabel = new QLineEdit(this);
 
+  m_txbFormula = new QLineEdit(this);
+  m_txbFormula->setPlaceholderText(tr("Optional, e.g. x * 40"));
+  m_txbFormula->setToolTip(
+      tr("Expression used to display the value transformed, where x is the raw value.\n"
+         "Supports + - * / % ^, parentheses, pi, e and functions such as abs, sqrt, round, min, "
+         "max, sin, cos, log.\nEditing the value still writes the raw value."));
+  connect(m_txbFormula, &QLineEdit::textEdited, this, [this] {
+    if (!m_isForStructField)
+      updatePreview();
+  });
+
   m_cmbTypes = new QComboBox(this);
   m_cmbTypes->addItems(GUICommon::g_memTypeNames);
 
@@ -132,6 +144,7 @@ void DlgAddWatchEntry::makeLayouts()
   widget_type->setLayout(super_layout_type);
   widget_type->setContentsMargins(0, 0, 0, 0);
   formLayout->addRow("Type:", widget_type);
+  formLayout->addRow("Formula:", m_txbFormula);
 
   QWidget* offsetsWidget = new QWidget();
   offsetsWidget->setLayout(m_offsetsLayout);
@@ -232,6 +245,7 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
       m_btnSetupContainerEntry->hide();
     }
     m_txbLabel->setText(m_entry->getLabel());
+    m_txbFormula->setText(m_entry->getFormula());
     if (!m_isForStructField)
     {
       std::stringstream ssAddress;
@@ -275,6 +289,31 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
     if (!m_isForStructField)
       updatePreview();
   }
+  updateFormulaAvailability();
+}
+
+void DlgAddWatchEntry::updateFormulaAvailability()
+{
+  const bool supported = MemWatchEntry::typeSupportsFormula(m_entry->getType());
+  m_txbFormula->setEnabled(supported);
+  if (!supported)
+    m_txbFormula->clear();
+}
+
+bool DlgAddWatchEntry::validateFormula()
+{
+  const QString formula = m_txbFormula->text().trimmed();
+  if (formula.isEmpty())
+    return true;
+  std::string error;
+  if (Common::evaluateExpression(formula.toStdString(), 0.0, &error))
+    return true;
+  QMessageBox* errorBox = new QMessageBox(
+      QMessageBox::Critical, tr("Invalid formula"),
+      tr("The formula could not be understood: %1").arg(QString::fromStdString(error)),
+      QMessageBox::Ok, this);
+  errorBox->exec();
+  return false;
 }
 
 void DlgAddWatchEntry::addPointerOffset()
@@ -410,6 +449,7 @@ void DlgAddWatchEntry::onTypeChange(int index)
     m_btnSetupContainerEntry->hide();
   }
   m_entry->setTypeAndLength(theType, m_spnLength->value());
+  updateFormulaAvailability();
   if (!m_isForStructField && validateAndSetAddress())
     updatePreview();
 }
@@ -447,7 +487,7 @@ void DlgAddWatchEntry::accept()
                                             errorMsg, QMessageBox::Ok, this);
     errorBox->exec();
   }
-  else
+  else if (validateFormula())
   {
     if (m_isForStructField)
       m_entry->setConsoleAddress(0);
@@ -473,6 +513,7 @@ void DlgAddWatchEntry::accept()
         return;
       }
     }
+    m_entry->setFormula(m_txbFormula->text());
     if (m_txbLabel->text() == "")
       m_entry->setLabel("No label");
     else
@@ -543,7 +584,13 @@ void DlgAddWatchEntry::updatePreview()
   }
 
   m_entry->readMemoryFromRAM();
-  m_lblValuePreview->setText(QString::fromStdString(m_entry->getStringFromMemory()));
+  QString preview = QString::fromStdString(m_entry->getStringFromMemory());
+  if (m_txbFormula->isEnabled() && !m_txbFormula->text().trimmed().isEmpty())
+  {
+    m_entry->setFormula(m_txbFormula->text());
+    preview += " -> " + QString::fromStdString(m_entry->getDisplayStringFromMemory());
+  }
+  m_lblValuePreview->setText(preview);
   if (m_entry->isBoundToPointer())
   {
     const int level{static_cast<int>(m_entry->getPointerLevel())};

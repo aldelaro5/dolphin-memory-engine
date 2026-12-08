@@ -427,7 +427,12 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
       case WATCH_COL_VALUE:
       {
         if (!GUICommon::isContainerType(entry->getType()))
-          return QString::fromStdString(entry->getStringFromMemory());
+        {
+          // Edit the raw value, not the formula result
+          if (role == Qt::EditRole)
+            return QString::fromStdString(entry->getStringFromMemory());
+          return QString::fromStdString(entry->getDisplayStringFromMemory());
+        }
         else if (entry->getType() == Common::MemType::type_struct)
         {
           if (entry->getStructName().isEmpty())
@@ -444,6 +449,13 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
       default:
         break;
       }
+    }
+
+    if (role == Qt::ToolTipRole && column == WATCH_COL_VALUE && !entry->getFormula().isEmpty() &&
+        MemWatchEntry::typeSupportsFormula(entry->getType()))
+    {
+      return tr("Formula: %1\nRaw value: %2")
+          .arg(entry->getFormula(), QString::fromStdString(entry->getStringFromMemory()));
     }
 
     if (index.column() == 0 && role == Qt::DecorationRole &&
