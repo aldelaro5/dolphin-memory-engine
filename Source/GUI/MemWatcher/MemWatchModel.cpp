@@ -418,6 +418,9 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
           std::string typeOut = prefix.str() + suffix.str();
           return QString().fromStdString(typeOut);
         }
+        if (entry->isBitfield())
+          return QString("%1 [%2]").arg(GUICommon::getStringFromType(type, length),
+                                        entry->getBitfieldDescription());
         return GUICommon::getStringFromType(type, length);
       }
       case WATCH_COL_ADDRESS:

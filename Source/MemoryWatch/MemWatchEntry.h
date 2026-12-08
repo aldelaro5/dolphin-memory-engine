@@ -54,6 +54,14 @@ public:
   void setFormula(const QString& formula);
   static bool typeSupportsFormula(Common::MemType type);
 
+  // Bit 0 is the least significant bit; a count of 0 means no bitfield
+  int getBitOffset() const;
+  int getBitCount() const;
+  bool isBitfield() const;
+  void setBitfield(int bitOffset, int bitCount);
+  QString getBitfieldDescription() const;
+  static bool typeSupportsBitfield(Common::MemType type);
+
   QString getStructName() const;
   void setStructName(QString structName);
 
@@ -80,6 +88,11 @@ public:
 
 private:
   Common::MemOperationReturnCode writeMemoryToRAM(const char* memory, size_t size);
+  u64 readInteger(const char* memory) const;
+  void writeInteger(char* memory, u64 value) const;
+  u64 getBitfieldMask() const;
+  u64 extractBitfield(const char* memory) const;
+  void insertBitfield(char* memory, u64 fieldValue) const;
 
   QString m_label;
   u32 m_consoleAddress;
@@ -97,6 +110,8 @@ private:
   size_t m_length = 1;
   QString m_structName;
   QString m_formula;
+  int m_bitOffset = 0;
+  int m_bitCount = 0;
   u32 m_curActualAddress;
   MemWatchEntry* m_containerEntry{};
   size_t m_collectionCount = 1;
