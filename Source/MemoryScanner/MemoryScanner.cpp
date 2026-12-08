@@ -77,8 +77,10 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
     // Have no restriction on the length for the rest
     termMaxLength = ramSize;
 
-  char* memoryToCompare1 = Common::formatStringToMemory(scanReturn, termActualLength, searchTerm1,
-                                                        m_memBase, m_memType, termMaxLength);
+  std::vector<u8> wildcardMask;
+  char* memoryToCompare1 = Common::formatStringToMemory(
+      scanReturn, termActualLength, searchTerm1, m_memBase, m_memType, termMaxLength, 0,
+      m_memType == Common::MemType::type_byteArray ? &wildcardMask : nullptr);
   if (scanReturn != Common::MemOperationReturnCode::OK)
   {
     delete[] memoryToCompare1;
@@ -160,7 +162,10 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
     {
       if (m_memType == Common::MemType::type_string || m_memType == Common::MemType::type_byteArray)
       {
-        isResult = (std::memcmp(memoryCandidate, memoryToCompare1, m_memSize) == 0);
+        isResult =
+            wildcardMask.empty() ?
+                (std::memcmp(memoryCandidate, memoryToCompare1, m_memSize) == 0) :
+                matchesWithWildcardMask(memoryCandidate, memoryToCompare1, wildcardMask, m_memSize);
       }
       else if (m_branchIsAbsolute && m_memType == Common::MemType::type_ppc)
       {
@@ -301,11 +306,13 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     termMaxLength = ramSize;
 
   char* memoryToCompare1 = nullptr;
+  std::vector<u8> wildcardMask;
   if (filter != ScanFilter::increased && filter != ScanFilter::decreased &&
       filter != ScanFilter::changed && filter != ScanFilter::unchanged)
   {
-    memoryToCompare1 = Common::formatStringToMemory(scanReturn, termActualLength, searchTerm1,
-                                                    m_memBase, m_memType, termMaxLength);
+    memoryToCompare1 = Common::formatStringToMemory(
+        scanReturn, termActualLength, searchTerm1, m_memBase, m_memType, termMaxLength, 0,
+        m_memType == Common::MemType::type_byteArray ? &wildcardMask : nullptr);
     if (scanReturn != Common::MemOperationReturnCode::OK)
       return scanReturn;
   }
@@ -337,7 +344,7 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     for (u32 i = 0; i < (ramSize - m_memSize); i += increment)
     {
       if (isHitNextScan(filter, memoryToCompare1, memoryToCompare2, noOffset, newerRAMCache,
-                        m_memSize, i))
+                        m_memSize, i, wildcardMask))
       {
         u32 offset = Common::cacheIndexToOffset(i, aramAccessible);
         newerResults.push_back(Common::offsetToDolphinAddr(offset, aramAccessible));
@@ -351,7 +358,7 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
       u32 offset = Common::dolphinAddrToOffset(i, aramAccessible);
       u32 ramIndex = Common::offsetToCacheIndex(offset, aramAccessible);
       if (isHitNextScan(filter, memoryToCompare1, memoryToCompare2, noOffset, newerRAMCache,
-                        m_memSize, ramIndex))
+                        m_memSize, ramIndex, wildcardMask))
       {
         newerResults.push_back(i);
       }
@@ -390,7 +397,8 @@ void MemScanner::reset()
 inline bool MemScanner::isHitNextScan(const MemScanner::ScanFilter filter,
                                       const char* memoryToCompare1, const char* memoryToCompare2,
                                       const char* noOffset, const char* newerRAMCache,
-                                      const size_t realSize, const u32 consoleOffset) const
+                                      const size_t realSize, const u32 consoleOffset,
+                                      const std::vector<u8>& wildcardMask) const
 {
   char* olderMemory = &m_scanRAMCache[consoleOffset];
   const char* newerMemory = &newerRAMCache[consoleOffset];
@@ -410,7 +418,11 @@ inline bool MemScanner::isHitNextScan(const MemScanner::ScanFilter filter,
   case ScanFilter::exact:
   {
     if (m_memType == Common::MemType::type_string || m_memType == Common::MemType::type_byteArray)
+    {
+      if (!wildcardMask.empty())
+        return matchesWithWildcardMask(newerMemory, memoryToCompare1, wildcardMask, realSize);
       return (std::memcmp(newerMemory, memoryToCompare1, realSize) == 0);
+    }
     if (m_memType == Common::MemType::type_ppc &&
         (Common::shouldBeBSwappedForType(m_memType) ? newerMemory[3] & 0xF8 :
                                                       newerMemory[0] & 0xF8))
@@ -601,6 +613,18 @@ bool MemScanner::setSearchRangeEnd(u32 endRange)
   m_endSearchRange =
       Common::offsetToCacheIndex(Common::dolphinAddrToOffset(endRange, aram), aram) + 1;
 
+  return true;
+}
+
+bool MemScanner::matchesWithWildcardMask(const char* memory, const char* pattern,
+                                         const std::vector<u8>& wildcardMask, const size_t length)
+{
+  for (size_t i = 0; i < length; ++i)
+  {
+    const u8 mask = wildcardMask[i];
+    if ((static_cast<u8>(memory[i]) & mask) != (static_cast<u8>(pattern[i]) & mask))
+      return false;
+  }
   return true;
 }
 

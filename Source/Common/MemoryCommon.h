@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "CommonTypes.h"
 
@@ -63,7 +64,7 @@ bool shouldBeBSwappedForType(MemType type);
 int getNbrBytesAlignmentForType(MemType type);
 char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLength,
                            std::string_view inputString, MemBase base, MemType type, size_t length,
-                           const u32 ppcBranchOrigin = 0);
+                           const u32 ppcBranchOrigin = 0, std::vector<u8>* wildcardMask = nullptr);
 std::string formatMemoryToString(const char* memory, MemType type, size_t length, MemBase base,
                                  bool isUnsigned, bool withBSwap = false,
                                  const u32 ppcBranchOrigin = 0);

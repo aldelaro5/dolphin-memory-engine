@@ -156,7 +156,10 @@ public:
 private:
   inline bool isHitNextScan(ScanFilter filter, const char* memoryToCompare1,
                             const char* memoryToCompare2, const char* noOffset,
-                            const char* newerRAMCache, size_t realSize, u32 consoleOffset) const;
+                            const char* newerRAMCache, size_t realSize, u32 consoleOffset,
+                            const std::vector<u8>& wildcardMask) const;
+  static bool matchesWithWildcardMask(const char* memory, const char* pattern,
+                                      const std::vector<u8>& wildcardMask, size_t length);
   u32 memoryToStringWithAbsoluteBranchAmount(const char* memory, const bool bSwap,
                                              const u32 ppcBranchOrigin) const;
 

@@ -1,5 +1,6 @@
 #include "MemoryCommon.h"
 
+#include <algorithm>
 #include <bitset>
 #include <cctype>
 #include <cstring>
@@ -133,7 +134,8 @@ int getNbrBytesAlignmentForType(const MemType type)
 
 char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLength,
                            const std::string_view inputString, const MemBase base,
-                           const MemType type, const size_t length, u32 ppcBranchOrigin)
+                           const MemType type, const size_t length, u32 ppcBranchOrigin,
+                           std::vector<u8>* wildcardMask)
 {
   if (inputString.empty())
   {
@@ -465,13 +467,41 @@ char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLen
       return buffer;
     }
 
+    if (wildcardMask)
+      wildcardMask->assign(bytes.size(), 0xFF);
+
     int index = 0;
-    for (const auto& i : bytes)
+    for (auto i : bytes)
     {
+      if (wildcardMask && i.find('?') != std::string::npos)
+      {
+        const int bitsPerDigit = (base == MemBase::base_binary) ? 1 : 4;
+        u8 mask = 0xFF;
+        for (size_t digit = 0; digit < i.size(); ++digit)
+        {
+          if (i[digit] != '?')
+            continue;
+          const int shift = static_cast<int>(i.size() - 1 - digit) * bitsPerDigit;
+          mask &= static_cast<u8>(~(((1u << bitsPerDigit) - 1) << shift));
+          i[digit] = '0';
+        }
+        (*wildcardMask)[index] = mask;
+      }
+
       u8 theByte = 0;
       if (base == MemBase::base_binary)
       {
-        theByte = static_cast<u8>(std::bitset<sizeof(u8) * 8>(i.data(), i.size()).to_ullong());
+        try
+        {
+          theByte = static_cast<u8>(std::bitset<sizeof(u8) * 8>(i.data(), i.size()).to_ullong());
+        }
+        catch (const std::invalid_argument&)
+        {
+          delete[] buffer;
+          buffer = nullptr;
+          returnCode = MemOperationReturnCode::invalidInput;
+          return buffer;
+        }
       }
       else
       {
@@ -479,7 +509,10 @@ char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLen
         std::stringstream byteStream;
         byteStream << std::hex << i;
         byteStream >> theByteInt;
-        if (byteStream.fail())
+        const bool allHexDigits = std::all_of(i.begin(), i.end(), [](const char c) {
+          return std::isxdigit(static_cast<unsigned char>(c)) != 0;
+        });
+        if (byteStream.fail() || !allHexDigits)
         {
           delete[] buffer;
           buffer = nullptr;
@@ -492,6 +525,10 @@ char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLen
       index++;
     }
     actualLength = bytes.size();
+    // Empty means no wildcards
+    if (wildcardMask && std::all_of(wildcardMask->begin(), wildcardMask->end(),
+                                    [](const u8 m) { return m == 0xFF; }))
+      wildcardMask->clear();
     break;
   }
   case Common::MemType::type_ppc:
