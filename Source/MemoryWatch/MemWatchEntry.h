@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,10 @@ public:
   void setContainerEntry(MemWatchEntry* elementEntry);
   size_t getContainerCount() const;
   void setContainerCount(size_t size);
+  MemWatchEntry* getCountEntry() const;
+  void setCountEntry(MemWatchEntry* countEntry);
+  std::optional<size_t> readDynamicCount(size_t maxCount) const;
+  std::optional<u64> getUnsignedIntegerValue() const;
 
   Common::MemOperationReturnCode freeze();
 
@@ -115,4 +120,5 @@ private:
   u32 m_curActualAddress;
   MemWatchEntry* m_containerEntry{};
   size_t m_collectionCount = 1;
+  MemWatchEntry* m_countEntry{};
 };

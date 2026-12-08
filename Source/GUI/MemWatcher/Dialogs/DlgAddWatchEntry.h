@@ -51,6 +51,9 @@ private:
   void onPointerOffsetContextMenuRequested(const QPoint& pos);
   QString getContainerTypeText(MemWatchEntry* entry);
   void onSetupContainerContents();
+  void onSetupCountSource();
+  void updateCountSourceControls();
+  QString getCountSourceText() const;
 
   MemWatchEntry* m_entry{};
   AddressInputWidget* m_txbAddress{};
@@ -76,6 +79,10 @@ private:
   QSpinBox* m_spnContainerCount{};
   QPushButton* m_btnSetupContainerEntry{};
   QLabel* m_lblContainerType{};
+  QWidget* m_countSourceWidget{};
+  QCheckBox* m_chkCountFromMemory{};
+  QPushButton* m_btnSetupCountSource{};
+  QLabel* m_lblCountSource{};
   int m_curArrayDepth = 0;
 
   const QString noContainerSetText = "Container Type Not Set";

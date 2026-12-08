@@ -1,5 +1,6 @@
 #include "MemWatchEntry.h"
 
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cstring>
@@ -53,6 +54,8 @@ MemWatchEntry::MemWatchEntry(MemWatchEntry* entry)
 
   if (entry->getContainerEntry() != nullptr)
     m_containerEntry = new MemWatchEntry(entry->m_containerEntry);
+  if (entry->m_countEntry != nullptr)
+    m_countEntry = new MemWatchEntry(entry->m_countEntry);
 }
 
 MemWatchEntry::~MemWatchEntry()
@@ -60,6 +63,7 @@ MemWatchEntry::~MemWatchEntry()
   delete[] m_memory;
   delete[] m_freezeMemory;
   delete m_containerEntry;
+  delete m_countEntry;
 }
 
 QString MemWatchEntry::getLabel() const
@@ -358,6 +362,42 @@ size_t MemWatchEntry::getContainerCount() const
 void MemWatchEntry::setContainerCount(size_t size)
 {
   m_collectionCount = size;
+}
+
+MemWatchEntry* MemWatchEntry::getCountEntry() const
+{
+  return m_countEntry;
+}
+
+void MemWatchEntry::setCountEntry(MemWatchEntry* const countEntry)
+{
+  if (countEntry == m_countEntry)
+    return;
+  delete m_countEntry;
+  m_countEntry = countEntry;
+}
+
+std::optional<size_t> MemWatchEntry::readDynamicCount(const size_t maxCount) const
+{
+  if (m_countEntry == nullptr)
+    return std::nullopt;
+  if (m_countEntry->readMemoryFromRAM() != Common::MemOperationReturnCode::OK)
+    return std::nullopt;
+  if (m_countEntry->isBoundToPointer() && !m_countEntry->m_isValidPointer)
+    return std::nullopt;
+  if (!DolphinComm::DolphinAccessor::isValidConsoleAddress(m_countEntry->getActualAddress()))
+    return std::nullopt;
+  const std::optional<u64> value = m_countEntry->getUnsignedIntegerValue();
+  if (!value)
+    return std::nullopt;
+  return static_cast<size_t>(std::min<u64>(*value, maxCount));
+}
+
+std::optional<u64> MemWatchEntry::getUnsignedIntegerValue() const
+{
+  if (!typeSupportsBitfield(m_type))
+    return std::nullopt;
+  return isBitfield() ? extractBitfield(m_memory) : readInteger(m_memory);
 }
 
 void MemWatchEntry::addOffset(const int offset)
@@ -685,6 +725,13 @@ void MemWatchEntry::readFromJson(const QJsonObject& json)
     setContainerEntry(containerEntry);
   }
 
+  if (json["countEntry"] != QJsonValue::Undefined)
+  {
+    MemWatchEntry* countEntry = new MemWatchEntry();
+    countEntry->readFromJson(json["countEntry"].toObject());
+    setCountEntry(countEntry);
+  }
+
   setSignedUnsigned(json["unsigned"].toBool());
   setBase(static_cast<Common::MemBase>(json["baseIndex"].toInt()));
   if (json["pointerOffsets"] != QJsonValue::Undefined)
@@ -732,6 +779,12 @@ void MemWatchEntry::writeToJson(QJsonObject& json) const
     getContainerEntry()->writeToJson(containerEntryJson);
     json["containerEntry"] = containerEntryJson;
     json["containerCount"] = static_cast<double>(getContainerCount());
+    if (m_countEntry != nullptr)
+    {
+      QJsonObject countEntryJson{};
+      m_countEntry->writeToJson(countEntryJson);
+      json["countEntry"] = countEntryJson;
+    }
   }
 
   json["baseIndex"] = static_cast<double>(getBase());
