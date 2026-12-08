@@ -1078,6 +1078,58 @@ int MemWatchModel::getTotalContainerLength(MemWatchEntry* entry)
   return 0;
 }
 
+size_t MemWatchModel::getEntryDataLength(const MemWatchEntry* entry) const
+{
+  if (entry->getType() == Common::MemType::type_array)
+  {
+    const MemWatchEntry* element = entry->getContainerEntry();
+    if (element == nullptr)
+      return 0;
+    const size_t elementSize =
+        element->isBoundToPointer() ? sizeof(u32) : getEntryDataLength(element);
+    return entry->getContainerCount() * elementSize;
+  }
+  if (entry->getType() == Common::MemType::type_struct)
+  {
+    const auto it = m_structDefMap.constFind(entry->getStructName());
+    return it != m_structDefMap.constEnd() ? static_cast<size_t>(it.value()->getLength()) : 0;
+  }
+  return Common::getSizeForType(entry->getType(), entry->getLength());
+}
+
+void MemWatchModel::collectWatchedRangesRecursive(const MemWatchTreeNode* node,
+                                                  std::vector<WatchedRange>& ranges) const
+{
+  const MemWatchEntry* entry = node->isGroup() ? nullptr : node->getEntry();
+  if (entry != nullptr && entry->getType() != Common::MemType::type_none)
+  {
+    const size_t pointerLevel = entry->getPointerLevel();
+    for (size_t level = 0; level < pointerLevel; ++level)
+    {
+      const u32 pointerAddress = entry->getAddressForPointerLevel(static_cast<int>(level));
+      if (pointerAddress == 0)
+        break;
+      ranges.push_back({pointerAddress, sizeof(u32)});
+    }
+
+    const u32 address = entry->getActualAddress();
+    const size_t size = getEntryDataLength(entry);
+    if (address != 0 && size != 0)
+      ranges.push_back({address, size});
+  }
+
+  // Pointer-bound children of a container can point outside of it
+  for (const MemWatchTreeNode* const child : node->getChildren())
+    collectWatchedRangesRecursive(child, ranges);
+}
+
+std::vector<MemWatchModel::WatchedRange> MemWatchModel::getWatchedRanges() const
+{
+  std::vector<WatchedRange> ranges;
+  collectWatchedRangesRecursive(m_rootNode, ranges);
+  return ranges;
+}
+
 void MemWatchModel::collapseContainerNode(MemWatchTreeNode* node)
 {
   if (node->getEntry()->getType() == Common::MemType::type_struct)

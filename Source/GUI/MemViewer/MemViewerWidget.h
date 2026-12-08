@@ -30,6 +30,7 @@ public:
   void onMEM2StatusChanged(bool enabled);
   void goToAddress(u32 address);
   void setStructDefs(StructTreeNode* baseNode);
+  void setWatchModel(const MemWatchModel* watchModel);
 
 signals:
   void mustUnhook();

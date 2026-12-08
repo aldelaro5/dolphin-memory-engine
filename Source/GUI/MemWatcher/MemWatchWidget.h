@@ -50,6 +50,7 @@ public:
   void exportWatchListAsCSV();
   QTimer* getUpdateTimer() const;
   QTimer* getFreezeTimer() const;
+  const MemWatchModel* getWatchModel() const;
   bool warnIfUnsavedChanges();
   void restoreWatchModel(const QString& json);
   QString saveWatchModel();

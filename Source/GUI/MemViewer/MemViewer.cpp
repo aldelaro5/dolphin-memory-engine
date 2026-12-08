@@ -20,6 +20,7 @@
 #include "../../Common/CommonUtils.h"
 #include "../../DolphinProcess/DolphinAccessor.h"
 #include "../MemWatcher/Dialogs/DlgAddWatchEntry.h"
+#include "../MemWatcher/MemWatchModel.h"
 #include "../Settings/SConfig.h"
 
 MemViewer::MemViewer(QWidget* parent) : QAbstractScrollArea(parent)
@@ -174,6 +175,31 @@ void MemViewer::updateMemoryData()
         m_updatedRawMemoryData, m_numCells, false);
   if (!m_validMemory)
     emit memErrorOccured();
+  updateWatchedCells();
+}
+
+void MemViewer::updateWatchedCells()
+{
+  m_watchedCells.assign(static_cast<size_t>(m_numCells), false);
+  if (m_watchModel == nullptr || !m_validMemory)
+    return;
+
+  const u64 viewStart = m_currentFirstAddress;
+  const u64 viewEnd = viewStart + static_cast<u64>(m_numCells);
+  for (const MemWatchModel::WatchedRange& range : m_watchModel->getWatchedRanges())
+  {
+    const u64 start = std::max<u64>(range.address, viewStart);
+    const u64 end = std::min<u64>(static_cast<u64>(range.address) + range.size, viewEnd);
+    for (u64 address = start; address < end; ++address)
+      m_watchedCells[static_cast<size_t>(address - viewStart)] = true;
+  }
+}
+
+void MemViewer::setWatchModel(const MemWatchModel* const watchModel)
+{
+  m_watchModel = watchModel;
+  updateWatchedCells();
+  viewport()->update();
 }
 
 void MemViewer::updateViewer()
@@ -1363,6 +1389,9 @@ void MemViewer::determineMemoryTextRenderProperties(const int rowIndex, const in
                                                     QColor& fgColor)
 {
   int currentIndex = rowIndex * m_numColumns + columnIndex;
+  const bool isWatched = static_cast<size_t>(currentIndex) < m_watchedCells.size() &&
+                         m_watchedCells[static_cast<size_t>(currentIndex)];
+  const QColor watchedColor = getWatchedCellColor();
   int selectionStartIndex = m_StartBytesSelectionPosY * m_numColumns + m_StartBytesSelectionPosX;
   int selectionEndIndex = m_EndBytesSelectionPosY * m_numColumns + m_EndBytesSelectionPosX;
 
@@ -1396,7 +1425,26 @@ void MemViewer::determineMemoryTextRenderProperties(const int rowIndex, const in
     const int newAlpha{
         static_cast<int>(static_cast<float>(baseColor.alpha()) * alphaPercentage / 100.0f)};
     bgColor = QColor(baseColor.red(), baseColor.green(), baseColor.blue(), newAlpha);
+    if (isWatched)
+    {
+      const float t = static_cast<float>(newAlpha) / 255.0f;
+      const auto mix = [t](const int from, const int to) {
+        return static_cast<int>(static_cast<float>(from) * (1.0f - t) + static_cast<float>(to) * t);
+      };
+      bgColor = QColor(
+          mix(watchedColor.red(), baseColor.red()), mix(watchedColor.green(), baseColor.green()),
+          mix(watchedColor.blue(), baseColor.blue()), mix(watchedColor.alpha(), baseColor.alpha()));
+    }
   }
+  else if (isWatched)
+  {
+    bgColor = watchedColor;
+  }
+}
+
+QColor MemViewer::getWatchedCellColor()
+{
+  return {0, 150, 255, 80};
 }
 
 std::string MemViewer::memToStrFormatted(const int rowIndex, const int columnIndex) const
@@ -1534,6 +1582,10 @@ void MemViewer::renderMemory(QPainter& painter, const int rowIndex, const int co
         {
           bgColor = bgColor_cur;
           fgColor = fgColor_cur;
+        }
+        else if (bgColor.alpha() == 0 && bgColor_cur == getWatchedCellColor())
+        {
+          bgColor = bgColor_cur;
         }
       }
       renderHexByte(painter, rowIndex, columnIndex, bgColor, fgColor, drawCarret);
