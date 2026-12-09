@@ -8,8 +8,10 @@
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QtGlobal>
+#include <algorithm>
 #include <sstream>
 
 #include "../../../Common/ExpressionEvaluator.h"
@@ -82,6 +84,31 @@ void DlgAddWatchEntry::initialiseWidgets()
 
   m_txbLabel = new QLineEdit(this);
 
+  m_bitfieldWidget = new QWidget(this);
+  m_chkBitfield = new QCheckBox(tr("Only use some bits"), m_bitfieldWidget);
+  m_chkBitfield->setToolTip(
+      tr("Watch a range of bits of the value (bit 0 being the least significant), for example a "
+         "single flag of a bitfield.\nThe bits are shown and written as an unsigned number, "
+         "the other bits are left untouched."));
+  m_spnBitOffset = new QSpinBox(m_bitfieldWidget);
+  m_spnBitOffset->setPrefix(tr("First bit: "));
+  m_spnBitCount = new QSpinBox(m_bitfieldWidget);
+  m_spnBitCount->setPrefix(tr("Count: "));
+  m_spnBitCount->setMinimum(1);
+  connect(m_chkBitfield, &QCheckBox::toggled, this, [this] {
+    updateBitfieldControls();
+    if (!m_isForStructField)
+      updatePreview();
+  });
+  for (QSpinBox* const spinBox : {m_spnBitOffset, m_spnBitCount})
+  {
+    connect(spinBox, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] {
+      updateBitfieldControls();
+      if (!m_isForStructField)
+        updatePreview();
+    });
+  }
+
   m_txbFormula = new QLineEdit(this);
   m_txbFormula->setPlaceholderText(tr("Optional, e.g. x * 40"));
   m_txbFormula->setToolTip(
@@ -144,6 +171,13 @@ void DlgAddWatchEntry::makeLayouts()
   widget_type->setLayout(super_layout_type);
   widget_type->setContentsMargins(0, 0, 0, 0);
   formLayout->addRow("Type:", widget_type);
+  QHBoxLayout* const bitfieldLayout{new QHBoxLayout(m_bitfieldWidget)};
+  bitfieldLayout->setContentsMargins(0, 0, 0, 0);
+  bitfieldLayout->addWidget(m_chkBitfield);
+  bitfieldLayout->addWidget(m_spnBitOffset);
+  bitfieldLayout->addWidget(m_spnBitCount);
+  bitfieldLayout->addStretch();
+  formLayout->addRow("Bits:", m_bitfieldWidget);
   formLayout->addRow("Formula:", m_txbFormula);
 
   QWidget* offsetsWidget = new QWidget();
@@ -246,6 +280,16 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
     }
     m_txbLabel->setText(m_entry->getLabel());
     m_txbFormula->setText(m_entry->getFormula());
+    {
+      const QSignalBlocker blockCheck(m_chkBitfield);
+      const QSignalBlocker blockOffset(m_spnBitOffset);
+      const QSignalBlocker blockCount(m_spnBitCount);
+      m_chkBitfield->setChecked(m_entry->isBitfield());
+      m_spnBitOffset->setMaximum(63);
+      m_spnBitCount->setMaximum(64);
+      m_spnBitOffset->setValue(m_entry->getBitOffset());
+      m_spnBitCount->setValue(std::max(1, m_entry->getBitCount()));
+    }
     if (!m_isForStructField)
     {
       std::stringstream ssAddress;
@@ -290,6 +334,32 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
       updatePreview();
   }
   updateFormulaAvailability();
+  updateBitfieldControls();
+}
+
+void DlgAddWatchEntry::updateBitfieldControls()
+{
+  const bool supported = MemWatchEntry::typeSupportsBitfield(m_entry->getType());
+  m_bitfieldWidget->setEnabled(supported);
+  if (!supported)
+    m_chkBitfield->setChecked(false);
+
+  const int totalBits = static_cast<int>(Common::getSizeForType(m_entry->getType(), 1) * 8);
+  const bool enabled = supported && m_chkBitfield->isChecked();
+  m_spnBitOffset->setEnabled(enabled);
+  m_spnBitCount->setEnabled(enabled);
+  if (supported)
+  {
+    const QSignalBlocker blockOffset(m_spnBitOffset);
+    const QSignalBlocker blockCount(m_spnBitCount);
+    m_spnBitOffset->setMaximum(totalBits - 1);
+    m_spnBitCount->setMaximum(totalBits - m_spnBitOffset->value());
+  }
+
+  if (enabled)
+    m_entry->setBitfield(m_spnBitOffset->value(), m_spnBitCount->value());
+  else
+    m_entry->setBitfield(0, 0);
 }
 
 void DlgAddWatchEntry::updateFormulaAvailability()
@@ -450,6 +520,7 @@ void DlgAddWatchEntry::onTypeChange(int index)
   }
   m_entry->setTypeAndLength(theType, m_spnLength->value());
   updateFormulaAvailability();
+  updateBitfieldControls();
   if (!m_isForStructField && validateAndSetAddress())
     updatePreview();
 }
@@ -514,6 +585,7 @@ void DlgAddWatchEntry::accept()
       }
     }
     m_entry->setFormula(m_txbFormula->text());
+    updateBitfieldControls();
     if (m_txbLabel->text() == "")
       m_entry->setLabel("No label");
     else

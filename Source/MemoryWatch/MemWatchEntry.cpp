@@ -45,6 +45,7 @@ MemWatchEntry::MemWatchEntry(MemWatchEntry* entry)
       m_absoluteBranch(entry->m_absoluteBranch), m_boundToPointer(entry->m_boundToPointer),
       m_pointerOffsets(entry->m_pointerOffsets), m_isValidPointer(entry->m_isValidPointer),
       m_length(entry->m_length), m_structName(entry->m_structName), m_formula(entry->m_formula),
+      m_bitOffset(entry->m_bitOffset), m_bitCount(entry->m_bitCount),
       m_curActualAddress(entry->m_curActualAddress), m_collectionCount(entry->m_collectionCount)
 {
   m_memory = new char[getSizeForType(entry->getType(), entry->getLength())];
@@ -218,6 +219,116 @@ bool MemWatchEntry::typeSupportsFormula(const Common::MemType type)
          type == Common::MemType::type_float || type == Common::MemType::type_double;
 }
 
+int MemWatchEntry::getBitOffset() const
+{
+  return m_bitOffset;
+}
+
+int MemWatchEntry::getBitCount() const
+{
+  return m_bitCount;
+}
+
+bool MemWatchEntry::isBitfield() const
+{
+  // The range may be stale after a type change
+  return m_bitCount > 0 && typeSupportsBitfield(m_type) && m_bitOffset >= 0 &&
+         static_cast<size_t>(m_bitOffset + m_bitCount) <= getSizeForType(m_type, m_length) * 8;
+}
+
+void MemWatchEntry::setBitfield(const int bitOffset, const int bitCount)
+{
+  m_bitOffset = bitOffset;
+  m_bitCount = bitCount;
+}
+
+QString MemWatchEntry::getBitfieldDescription() const
+{
+  if (!isBitfield())
+    return {};
+  if (m_bitCount == 1)
+    return QString("bit %1").arg(m_bitOffset);
+  return QString("bits %1-%2").arg(m_bitOffset).arg(m_bitOffset + m_bitCount - 1);
+}
+
+bool MemWatchEntry::typeSupportsBitfield(const Common::MemType type)
+{
+  return type == Common::MemType::type_byte || type == Common::MemType::type_halfword ||
+         type == Common::MemType::type_word || type == Common::MemType::type_doubleword;
+}
+
+u64 MemWatchEntry::readInteger(const char* const memory) const
+{
+  switch (m_type)
+  {
+  case Common::MemType::type_byte:
+    return static_cast<u8>(memory[0]);
+  case Common::MemType::type_halfword:
+  {
+    u16 value{};
+    std::memcpy(&value, memory, sizeof(value));
+    return value;
+  }
+  case Common::MemType::type_word:
+  {
+    u32 value{};
+    std::memcpy(&value, memory, sizeof(value));
+    return value;
+  }
+  case Common::MemType::type_doubleword:
+  {
+    u64 value{};
+    std::memcpy(&value, memory, sizeof(value));
+    return value;
+  }
+  default:
+    return 0;
+  }
+}
+
+void MemWatchEntry::writeInteger(char* const memory, const u64 value) const
+{
+  switch (m_type)
+  {
+  case Common::MemType::type_byte:
+    memory[0] = static_cast<char>(value);
+    break;
+  case Common::MemType::type_halfword:
+  {
+    const u16 v = static_cast<u16>(value);
+    std::memcpy(memory, &v, sizeof(v));
+    break;
+  }
+  case Common::MemType::type_word:
+  {
+    const u32 v = static_cast<u32>(value);
+    std::memcpy(memory, &v, sizeof(v));
+    break;
+  }
+  case Common::MemType::type_doubleword:
+    std::memcpy(memory, &value, sizeof(value));
+    break;
+  default:
+    break;
+  }
+}
+
+u64 MemWatchEntry::getBitfieldMask() const
+{
+  return m_bitCount >= 64 ? ~0ULL : (1ULL << m_bitCount) - 1;
+}
+
+u64 MemWatchEntry::extractBitfield(const char* const memory) const
+{
+  return (readInteger(memory) >> m_bitOffset) & getBitfieldMask();
+}
+
+void MemWatchEntry::insertBitfield(char* const memory, const u64 fieldValue) const
+{
+  const u64 mask = getBitfieldMask() << m_bitOffset;
+  writeInteger(memory, (readInteger(memory) & ~mask) | ((fieldValue << m_bitOffset) & mask));
+}
+
 QString MemWatchEntry::getStructName() const
 {
   return m_structName;
@@ -256,6 +367,15 @@ void MemWatchEntry::addOffset(const int offset)
 
 Common::MemOperationReturnCode MemWatchEntry::freeze()
 {
+  if (isBitfield())
+  {
+    const Common::MemOperationReturnCode readCode = readMemoryFromRAM();
+    if (readCode != Common::MemOperationReturnCode::OK)
+      return readCode;
+    std::vector<char> merged(m_memory, m_memory + m_freezeMemSize);
+    insertBitfield(merged.data(), extractBitfield(m_freezeMemory));
+    return writeMemoryToRAM(merged.data(), m_freezeMemSize);
+  }
   Common::MemOperationReturnCode writeCode = writeMemoryToRAM(m_freezeMemory, m_freezeMemSize);
   return writeCode;
 }
@@ -410,6 +530,26 @@ std::string MemWatchEntry::getStringFromMemory() const
   if ((m_boundToPointer && !m_isValidPointer) ||
       !DolphinComm::DolphinAccessor::isValidConsoleAddress(m_consoleAddress))
     return "???";
+  if (isBitfield())
+  {
+    const u64 value = extractBitfield(m_memory);
+    std::stringstream ss;
+    switch (m_base)
+    {
+    case Common::MemBase::base_binary:
+      return std::bitset<64>(value).to_string().substr(static_cast<size_t>(64 - m_bitCount));
+    case Common::MemBase::base_hexadecimal:
+      ss << std::hex << std::uppercase << value;
+      break;
+    case Common::MemBase::base_octal:
+      ss << std::oct << value;
+      break;
+    default:
+      ss << value;
+      break;
+    }
+    return ss.str();
+  }
   return Common::formatMemoryToString(m_memory, m_type, m_length, m_base, m_isUnsigned, false,
                                       m_absoluteBranch ? m_consoleAddress : 0);
 }
@@ -421,8 +561,11 @@ std::string MemWatchEntry::getDisplayStringFromMemory() const
     return raw;
 
   double x = 0.0;
-  switch (m_type)
+  switch (isBitfield() ? Common::MemType::type_none : m_type)
   {
+  case Common::MemType::type_none:
+    x = static_cast<double>(extractBitfield(m_memory));
+    break;
   case Common::MemType::type_byte:
     x = m_isUnsigned ? Common::bit_cast<u8>(*m_memory) :
                        static_cast<double>(Common::bit_cast<s8>(*m_memory));
@@ -474,6 +617,36 @@ Common::MemOperationReturnCode MemWatchEntry::writeMemoryFromString(const std::s
 {
   Common::MemOperationReturnCode writeReturn = Common::MemOperationReturnCode::OK;
   size_t sizeToWrite = 0;
+  if (isBitfield())
+  {
+    if (inputString.find('-') != std::string::npos)
+      return Common::MemOperationReturnCode::invalidInput;
+    char* const parsed =
+        Common::formatStringToMemory(writeReturn, sizeToWrite, inputString, m_base,
+                                     Common::MemType::type_doubleword, sizeof(u64));
+    if (writeReturn != Common::MemOperationReturnCode::OK)
+    {
+      delete[] parsed;
+      return writeReturn;
+    }
+    u64 fieldValue{};
+    std::memcpy(&fieldValue, parsed, sizeof(fieldValue));
+    delete[] parsed;
+    if (fieldValue > getBitfieldMask())
+      return Common::MemOperationReturnCode::inputTooLong;
+
+    writeReturn = readMemoryFromRAM();
+    if (writeReturn != Common::MemOperationReturnCode::OK)
+      return writeReturn;
+    sizeToWrite = getSizeForType(m_type, m_length);
+    std::vector<char> merged(m_memory, m_memory + sizeToWrite);
+    insertBitfield(merged.data(), fieldValue);
+    writeReturn = writeMemoryToRAM(merged.data(), sizeToWrite);
+    if (writeReturn == Common::MemOperationReturnCode::OK && m_lock && m_freezeMemory)
+      insertBitfield(m_freezeMemory, fieldValue);
+    return writeReturn;
+  }
+
   char* buffer = Common::formatStringToMemory(writeReturn, sizeToWrite, inputString, m_base, m_type,
                                               m_length, m_consoleAddress);
   if (writeReturn != Common::MemOperationReturnCode::OK)
@@ -536,6 +709,9 @@ void MemWatchEntry::readFromJson(const QJsonObject& json)
 
   if (json["formula"] != QJsonValue::Undefined)
     setFormula(json["formula"].toString());
+
+  if (json["bitCount"] != QJsonValue::Undefined)
+    setBitfield(json["bitOffset"].toInt(), json["bitCount"].toInt());
 }
 
 void MemWatchEntry::writeToJson(QJsonObject& json) const
@@ -574,4 +750,9 @@ void MemWatchEntry::writeToJson(QJsonObject& json) const
   json["absoluteBranch"] = m_absoluteBranch;
   if (!m_formula.isEmpty())
     json["formula"] = m_formula;
+  if (isBitfield())
+  {
+    json["bitOffset"] = m_bitOffset;
+    json["bitCount"] = m_bitCount;
+  }
 }

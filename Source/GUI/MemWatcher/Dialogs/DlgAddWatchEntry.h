@@ -41,6 +41,7 @@ private:
 
   void updatePreview();
   void updateFormulaAvailability();
+  void updateBitfieldControls();
   bool validateFormula();
   bool validateAndSetAddress();
   bool validateAndSetOffset(int index);
@@ -60,6 +61,10 @@ private:
   QLineEdit* m_lblValuePreview{};
   QLineEdit* m_txbLabel{};
   QLineEdit* m_txbFormula{};
+  QWidget* m_bitfieldWidget{};
+  QCheckBox* m_chkBitfield{};
+  QSpinBox* m_spnBitOffset{};
+  QSpinBox* m_spnBitCount{};
   QComboBox* m_cmbTypes{};
   QSpinBox* m_spnLength{};
   QGroupBox* m_pointerWidget{};

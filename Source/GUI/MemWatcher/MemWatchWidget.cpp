@@ -276,6 +276,16 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
         connect(editValue, &QAction::triggered, this,
                 [this, index]() { m_watchView->edit(index); });
         contextMenu->addAction(editValue);
+        const MemWatchTreeNode* const parentNode{node->getParent()};
+        if (MemWatchEntry::typeSupportsBitfield(entry->getType()) && !entry->isBitfield() &&
+            (parentNode == nullptr || parentNode == m_watchModel->getRootNode() ||
+             parentNode->isGroup()))
+        {
+          QAction* const splitBits{new QAction(tr("Split into &Bits"), this)};
+          connect(splitBits, &QAction::triggered, this,
+                  [this, index]() { onSplitIntoBits(index); });
+          contextMenu->addAction(splitBits);
+        }
         if (MemWatchEntry::typeSupportsFormula(entry->getType()))
         {
           QAction* const setFormula{new QAction(tr("Set &Formula..."), this)};
@@ -544,6 +554,28 @@ void MemWatchWidget::onWatchDoubleClicked(const QModelIndex& index)
         m_watchModel->setContainerCount(node, newCount);
     }
   }
+}
+
+void MemWatchWidget::onSplitIntoBits(const QModelIndex& index)
+{
+  MemWatchEntry* const entry{MemWatchModel::getEntryFromIndex(index)};
+  const int bitCount{static_cast<int>(Common::getSizeForType(entry->getType(), 1) * 8)};
+
+  MemWatchTreeNode* const group{
+      new MemWatchTreeNode(nullptr, nullptr, true, tr("%1 bits").arg(entry->getLabel()))};
+  for (int bit{bitCount - 1}; bit >= 0; --bit)
+  {
+    MemWatchEntry* const bitEntry{new MemWatchEntry(entry)};
+    bitEntry->setLabel(tr("%1 bit %2").arg(entry->getLabel()).arg(bit));
+    bitEntry->setBitfield(bit, 1);
+    bitEntry->setFormula(QString());
+    bitEntry->setBase(Common::MemBase::base_decimal);
+    group->appendChild(new MemWatchTreeNode(bitEntry, group));
+  }
+  group->setExpanded(true);
+  m_watchModel->addNodes({group}, index);
+  m_watchView->expand(m_watchModel->getIndexFromTreeNode(group));
+  m_hasUnsavedChanges = true;
 }
 
 void MemWatchWidget::onSetFormula(MemWatchEntry* const entry)
