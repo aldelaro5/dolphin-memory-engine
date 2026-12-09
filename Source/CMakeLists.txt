@@ -64,6 +64,7 @@ set(SRCS ${DolphinProcessSrc}
          GUI/MemWatcher/Dialogs/DlgAddWatchEntry.cpp
          GUI/MemWatcher/MemWatchWidget.cpp
          GUI/MemWatcher/Dialogs/DlgImportCTFile.cpp
+         GUI/MemWatcher/Dialogs/DlgOffsetWatches.cpp
          GUI/MemScanner/ResultsListModel.cpp
          GUI/MemScanner/MemScanWidget.cpp
          GUI/MemViewer/MemViewer.cpp
