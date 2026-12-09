@@ -1,18 +1,17 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QMessageBox>
+#include <QProcess>
 
 #include "GUI/MainWindow.h"
 #include "GUI/Settings/SConfig.h"
 
 #include "version.h"
 
-int main(int argc, char** argv)
+namespace
 {
-  QApplication app(argc, argv);
-  QApplication::setApplicationName("Dolphin Memory Engine");
-  QApplication::setApplicationVersion(APP_VERSION);
-
+int runApplication(QApplication& app, bool& restartRequested)
+{
   SConfig config;  // Initialize global settings object
 
   QCommandLineParser parser;
@@ -53,5 +52,27 @@ int main(int argc, char** argv)
   }
 
   window.show();
-  return QApplication::exec();
+  const int exitCode{QApplication::exec()};
+  restartRequested = window.isRestartRequested();
+  return exitCode;
+}
+}  // namespace
+
+int main(int argc, char** argv)
+{
+  QApplication app(argc, argv);
+  QApplication::setApplicationName("Dolphin Memory Engine");
+  QApplication::setApplicationVersion(APP_VERSION);
+
+  bool restartRequested{false};
+  const int exitCode{runApplication(app, restartRequested)};
+
+  // Only now are the settings flushed and their lock released for the new instance.
+  if (restartRequested)
+  {
+    QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                            QCoreApplication::arguments().mid(1));
+  }
+
+  return exitCode;
 }

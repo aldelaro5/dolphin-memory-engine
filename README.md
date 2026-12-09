@@ -123,11 +123,17 @@ Options:
 
 ### Linux
 
-1. This program requires additional kernel permissions to be able to read and write memory to external processes (which is required to read and write the memory of Dolphin). If the program frequently unhooks itself, the program is missing the required permissions. Grant these permissions with:
+1. With a native Dolphin (a distribution package or your own build), this program requires additional kernel permissions to be able to read and write Dolphin's memory. If the status bar shows "Missing permission", grant these permissions with:
 
 `sudo setcap cap_sys_ptrace=eip dolphin-memory-engine`
 
-where `dolphin-memory-engine` is the path of the Dolphin Memory Engine executable. This sets the permission for future executions. If it doesn't work, verify that you do not have the `nosuid` mount flag on your `/etc/fstab` as it can cause this command to silently fail.
+where `dolphin-memory-engine` is the path of the Dolphin Memory Engine executable, then restart it. This sets the permission for future executions, but rebuilding or replacing the executable removes it. If it doesn't work, verify that you do not have the `nosuid` mount flag on your `/etc/fstab` as it can cause this command to silently fail.
+
+The permission cannot be granted to the AppImage. Instead, allow processes of the same user to read each other's memory until the next reboot with:
+
+`echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope`
+
+The Flatpak version of Dolphin does not need either of these.
 
 2. Some setups may require running as root, ex:
 

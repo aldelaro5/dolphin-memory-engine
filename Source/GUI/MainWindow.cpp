@@ -1,17 +1,24 @@
 #include "MainWindow.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenuBar>
+#include <QPushButton>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QString>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -20,6 +27,62 @@
 #include "GUICommon.h"
 #include "Settings/DlgSettings.h"
 #include "Settings/SConfig.h"
+
+#ifdef __linux__
+#include <QFile>
+#include <QtEndian>
+#include <linux/capability.h>
+#include <sys/xattr.h>
+#endif
+
+namespace
+{
+// A running AppImage is mounted read-only and nosuid, so setcap cannot apply to it.
+bool isAppImage()
+{
+  return !qEnvironmentVariableIsEmpty("APPIMAGE");
+}
+
+QString permissionFixCommand()
+{
+  if (isAppImage())
+    return "echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope";
+
+  QString path{QCoreApplication::applicationFilePath()};
+  path.replace("'", "'\\''");
+  return "sudo setcap cap_sys_ptrace=eip '" + path + "'";
+}
+
+// True when setcap has been applied to the executable but this process predates it: file
+// capabilities are only granted on exec.
+bool isCapabilityPendingRestart()
+{
+#ifdef __linux__
+  constexpr quint32 ptraceBit{1U << CAP_SYS_PTRACE};
+
+  QFile status("/proc/self/status");
+  if (!status.open(QIODevice::ReadOnly | QIODevice::Text))
+    return false;
+  while (!status.atEnd())
+  {
+    const QByteArray line{status.readLine()};
+    if (line.startsWith("CapEff:") && (line.mid(7).trimmed().toULongLong(nullptr, 16) & ptraceBit))
+      return false;
+  }
+
+  const QByteArray path{QFile::encodeName(QCoreApplication::applicationFilePath())};
+  vfs_ns_cap_data data{};
+  const ssize_t size{getxattr(path.constData(), "security.capability", &data, sizeof(data))};
+  if (size < static_cast<ssize_t>(offsetof(vfs_ns_cap_data, data[0].inheritable)))
+    return false;
+
+  return (qFromLittleEndian(data.magic_etc) & VFS_CAP_FLAGS_EFFECTIVE) &&
+         (qFromLittleEndian(data.data[0].permitted) & ptraceBit);
+#else
+  return false;
+#endif
+}
+}  // namespace
 
 MainWindow::MainWindow()
 {
@@ -339,6 +402,7 @@ void MainWindow::updateDolphinHookingStatus()
     break;
   }
   case DolphinComm::DolphinAccessor::DolphinStatus::noEmu:
+  case DolphinComm::DolphinAccessor::DolphinStatus::noPermission:
   {
     m_scanner->setDisabled(true);
     m_copier->setDisabled(true);
@@ -366,6 +430,14 @@ void MainWindow::onHookAttempt()
   DolphinComm::DolphinAccessor::hook();
   updateDolphinHookingStatus();
   if (DolphinComm::DolphinAccessor::getStatus() ==
+          DolphinComm::DolphinAccessor::DolphinStatus::noPermission &&
+      !m_permissionHelpShown)
+  {
+    m_permissionHelpShown = true;
+    // Deferred so the main window is visible behind the dialog when this happens at startup.
+    QTimer::singleShot(0, this, &MainWindow::showPermissionHelp);
+  }
+  if (DolphinComm::DolphinAccessor::getStatus() ==
       DolphinComm::DolphinAccessor::DolphinStatus::hooked)
   {
     m_scanner->getUpdateTimer()->start(SConfig::getInstance().getScannerUpdateTimerMs());
@@ -375,6 +447,92 @@ void MainWindow::onHookAttempt()
     m_viewer->hookStatusChanged(true);
     updateMem2Status();
   }
+}
+
+void MainWindow::showPermissionHelp()
+{
+  const QString text{isAppImage() ?
+                         tr("Dolphin Memory Engine needs permission to read Dolphin's memory. Run "
+                            "this command in a terminal (lasts until reboot):") :
+                         tr("Dolphin Memory Engine needs permission to read Dolphin's memory. Run "
+                            "this command in a terminal:")};
+
+  QDialog dialog(this);
+  dialog.setWindowTitle(tr("Missing permission"));
+
+  QLabel* const lblText{new QLabel(text)};
+  lblText->setWordWrap(true);
+
+  QLineEdit* const txbCommand{new QLineEdit(permissionFixCommand())};
+  txbCommand->setReadOnly(true);
+  txbCommand->setCursorPosition(0);
+  txbCommand->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  const QFontMetrics metrics{txbCommand->fontMetrics()};
+  txbCommand->setMinimumWidth(
+      std::min(metrics.horizontalAdvance(txbCommand->text()), metrics.averageCharWidth() * 80) +
+      metrics.averageCharWidth() * 4);
+
+  QLabel* const lblNote{
+      new QLabel(tr("See the <a href=\"%1\">README</a> for more troubleshooting steps if this "
+                    "doesn't work for you.")
+                     .arg("https://github.com/aldelaro5/dolphin-memory-engine#troubleshooting"))};
+  lblNote->setWordWrap(true);
+  lblNote->setOpenExternalLinks(true);
+
+  QDialogButtonBox* const buttonBox{new QDialogButtonBox(QDialogButtonBox::Close)};
+  QPushButton* const btnCopy{
+      buttonBox->addButton(tr("Copy Command"), QDialogButtonBox::ActionRole)};
+  QPushButton* const btnRestart{buttonBox->addButton(tr("Restart"), QDialogButtonBox::AcceptRole)};
+  btnRestart->setVisible(false);
+  connect(btnCopy, &QPushButton::clicked, &dialog,
+          [txbCommand] { QGuiApplication::clipboard()->setText(txbCommand->text()); });
+  connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+  QTimer pollTimer;
+  const auto checkPendingRestart{[&] {
+    if (!isCapabilityPendingRestart())
+      return;
+    pollTimer.stop();
+    lblText->setText(tr("Success! Restart to use Dolphin Memory Engine."));
+    lblText->setWordWrap(false);
+    txbCommand->setVisible(false);
+    lblNote->setVisible(false);
+    btnCopy->setVisible(false);
+    btnRestart->setVisible(true);
+    btnRestart->setDefault(true);
+    btnRestart->setFocus();
+    dialog.setWindowTitle(tr("Permission granted"));
+    dialog.layout()->setSizeConstraint(QLayout::SetFixedSize);
+  }};
+  connect(&pollTimer, &QTimer::timeout, &dialog, checkPendingRestart);
+
+  QVBoxLayout* const layout{new QVBoxLayout(&dialog)};
+  layout->addWidget(lblText);
+  layout->addWidget(txbCommand);
+  layout->addWidget(lblNote);
+  layout->addWidget(buttonBox);
+
+  if (!isAppImage())
+  {
+    checkPendingRestart();
+    pollTimer.start(1000);
+  }
+
+  if (dialog.exec() == QDialog::Accepted)
+    restart();
+}
+
+void MainWindow::restart()
+{
+  m_restartRequested = true;
+  if (!close())
+    m_restartRequested = false;
+}
+
+bool MainWindow::isRestartRequested() const
+{
+  return m_restartRequested;
 }
 
 void MainWindow::onUnhook()
@@ -728,6 +886,23 @@ void MainWindow::updateStatusBar()
     tags << tr("No game running");
     toolTipLines << tr("Unable to hook to Dolphin. The process appears to be running, but no "
                        "emulation has been started.");
+    break;
+  }
+  case DolphinComm::DolphinAccessor::DolphinStatus::noPermission:
+  {
+    static const QIcon s_icon(":/status_present.svg");
+    icon = s_icon;
+    if (isCapabilityPendingRestart())
+    {
+      tags << tr("Restart required");
+      toolTipLines << tr("Success! Restart to use Dolphin Memory Engine.");
+    }
+    else
+    {
+      tags << tr("Missing permission");
+      toolTipLines << tr("Dolphin Memory Engine needs permission to read Dolphin's memory. Run:")
+                   << "<code>" + permissionFixCommand().toHtmlEscaped() + "</code>";
+    }
     break;
   }
   case DolphinComm::DolphinAccessor::DolphinStatus::unHooked:

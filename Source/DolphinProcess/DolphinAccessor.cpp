@@ -83,7 +83,8 @@ void DolphinAccessor::hook()
   }
   else if (!m_instance->obtainEmuRAMInformations())
   {
-    m_status = DolphinStatus::noEmu;
+    m_status =
+        m_instance->isPermissionDenied() ? DolphinStatus::noPermission : DolphinStatus::noEmu;
   }
   else
   {
