@@ -8,9 +8,12 @@
 #ifdef UNICODE
 #include <codecvt>
 #endif
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <tlhelp32.h>
+#include <vector>
 
 namespace
 {
@@ -21,6 +24,65 @@ std::wstring utf8_to_wstring(const std::string& str)
   return myconv.from_bytes(str);
 }
 #endif
+
+constexpr u64 L1_CACHE_SIZE{0x00040000};
+constexpr u64 FAKE_VMEM_SIZE{0x02000000};
+constexpr size_t CONSOLE_HEADER_SIZE{DolphinComm::WII_SPECIFIC_INFO_OFFSET +
+                                     sizeof(DolphinComm::WiiSpecificInfo)};
+
+struct ConsoleInfo
+{
+  u32 mem1Size;
+  u32 mem1PhysicalSize;
+  u32 mem2Size;
+  u32 aramSize;
+  bool wii;
+};
+
+bool parseConsoleHeader(const char* const header, ConsoleInfo& console)
+{
+  using namespace DolphinComm;
+
+  SystemInfo systemInfo{};
+  DolphinOSGlobals dolphinOSGlobals{};
+  WiiSpecificInfo wiiSpecificInfo{};
+  std::memcpy(&systemInfo, header + SYSTEM_INFO_OFFSET, sizeof(systemInfo));
+  std::memcpy(&dolphinOSGlobals, header + DOLPHIN_OS_GLOBALS_OFFSET, sizeof(dolphinOSGlobals));
+  std::memcpy(&wiiSpecificInfo, header + WII_SPECIFIC_INFO_OFFSET, sizeof(wiiSpecificInfo));
+
+  // GameCube or Triforce game.
+  if (systemInfo.isDiscMagicWordGCKnown() && systemInfo.isBootCodeKnown())
+  {
+    console = {dolphinOSGlobals.getSimulatedMemorySize(), systemInfo.getPhysicalMemorySize(), 0,
+               dolphinOSGlobals.getARAMSize(), false};
+    return true;
+  }
+
+  // Wii game.
+  if (systemInfo.isDiscMagicWordWiiKnown() && systemInfo.isBootCodeKnown())
+  {
+    console = {wiiSpecificInfo.getSimulatedMEM1Size(), wiiSpecificInfo.getPhysicalMEM1Size(),
+               wiiSpecificInfo.getSimulatedMEM2Size(), 0, true};
+    return true;
+  }
+
+  // WAD game.
+  // NOTE: All magic words happen to be null when a WAD game is running. One consistency check
+  // that can be performed is compare the physical and simulated memory in the two structures
+  // where they are written: if they match and have a reasonable size, it is likely a WAD game.
+  if (systemInfo.isNull() &&
+      Common::isInBounds(0x01800000U, systemInfo.getPhysicalMemorySize(), 0x08000000U) &&
+      systemInfo.getPhysicalMemorySize() == wiiSpecificInfo.getPhysicalMEM1Size() &&
+      Common::isInBounds(0x01800000U, dolphinOSGlobals.getSimulatedMemorySize(), 0x08000000U) &&
+      dolphinOSGlobals.getSimulatedMemorySize() == wiiSpecificInfo.getSimulatedMEM1Size())
+  {
+    console = {wiiSpecificInfo.getSimulatedMEM1Size(), wiiSpecificInfo.getPhysicalMEM1Size(),
+               wiiSpecificInfo.getSimulatedMEM2Size(), 0, true};
+    return true;
+  }
+
+  return false;
+}
 }  // namespace
 
 namespace DolphinComm
@@ -78,14 +140,156 @@ bool WindowsDolphinProcess::findPID()
 
 bool WindowsDolphinProcess::obtainEmuRAMInformations()
 {
-  struct MemoryMapLine
-  {
-    const u64 baseAddress;
-    const u64 size;
-  };
+  if (obtainEmuRAMInformationsFromSharedMemory())
+    return true;
 
+  return obtainEmuRAMInformationsByScanning();
+}
+
+bool WindowsDolphinProcess::obtainEmuRAMInformationsFromSharedMemory()
+{
+  // Kept open, the section would outlive emulation and be reused by Dolphin's next boot.
+  const std::string name{"dolphin-emu." + std::to_string(m_PID)};
+  const HANDLE mapping{OpenFileMappingA(FILE_MAP_READ, FALSE, name.c_str())};
+  if (!mapping)
+    return false;
+
+  void* const view{MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0)};
+  CloseHandle(mapping);
+  if (!view)
+    return false;
+
+  MEMORY_BASIC_INFORMATION info{};
+  const bool found{VirtualQuery(view, &info, sizeof(info)) == sizeof(info) &&
+                   locateSharedMemoryViews(static_cast<const char*>(view), info.RegionSize)};
+
+  UnmapViewOfFile(view);
+  return found;
+}
+
+bool WindowsDolphinProcess::locateSharedMemoryViews(const char* const section,
+                                                    const u64 sectionSize)
+{
+  if (sectionSize < CONSOLE_HEADER_SIZE)
+    return false;
+
+  ConsoleInfo console{};
+  if (!parseConsoleHeader(section, console))
+    return false;
+
+  // Layout: MEM1, L1 cache, then fake VMEM (GameCube) or MEM2 (Wii).
+  // On GameCube the simulated size can stay at 24 MiB when MEM1 is overridden.
+  const u32 mem1PhysicalSize{
+      Common::isInBounds(0x01800000U, console.mem1PhysicalSize, 0x04000000U) ?
+          console.mem1PhysicalSize :
+          0};
+  const u64 mem1RegionSize{Common::NextPowerOf2((std::max)(console.mem1Size, mem1PhysicalSize))};
+  const u64 mem2Offset{mem1RegionSize + L1_CACHE_SIZE};
+  u64 mem2RegionSize{0};
+  if (console.wii)
+  {
+    if (sectionSize <= mem2Offset)
+      return false;
+    mem2RegionSize = sectionSize - mem2Offset;
+    if (Common::NextPowerOf2(static_cast<u32>(mem2RegionSize)) != mem2RegionSize)
+      return false;
+  }
+  else if (sectionSize != mem2Offset && sectionSize != mem2Offset + FAKE_VMEM_SIZE)
+  {
+    return false;
+  }
+
+  const std::vector<MemoryRegion> regions{queryMappedRegions()};
+
+  const u64 mem1Address{findMatchingView(regions, section, mem1RegionSize)};
+  if (!mem1Address)
+    return false;
+
+  // DME's ARAM is fake VMEM.
+  u64 aramAddress{0};
+  if (console.aramSize && sectionSize == mem2Offset + FAKE_VMEM_SIZE)
+    aramAddress = findMatchingView(regions, section + mem2Offset, FAKE_VMEM_SIZE);
+
+  u64 mem2Address{0};
+  if (console.wii)
+  {
+    mem2Address = findMatchingView(regions, section + mem2Offset, mem2RegionSize);
+    if (!mem2Address)
+      return false;
+  }
+
+  m_emuRAMAddressStart = mem1Address;
+  m_MEM1Size = console.mem1Size;
+  m_ARAMSize = console.aramSize;
+  if (aramAddress)
+  {
+    m_emuARAMAdressStart = aramAddress;
+    m_ARAMAccessible = true;
+  }
+  if (mem2Address)
+  {
+    m_MEM2AddressStart = mem2Address;
+    m_MEM2Present = true;
+    m_MEM2Size = console.mem2Size && console.mem2Size <= mem2RegionSize ?
+                     console.mem2Size :
+                     static_cast<u32>(mem2RegionSize);
+  }
+  return true;
+}
+
+std::vector<WindowsDolphinProcess::MemoryRegion> WindowsDolphinProcess::queryMappedRegions() const
+{
+  std::vector<MemoryRegion> regions;
+  MEMORY_BASIC_INFORMATION info{};
+  for (unsigned char* p{nullptr};
+       VirtualQueryEx(m_hDolphin, p, &info, sizeof(info)) == sizeof(info); p += info.RegionSize)
+  {
+    if (info.State == MEM_COMMIT && info.Type == MEM_MAPPED)
+      regions.push_back({Common::bit_cast<u64>(info.BaseAddress), info.RegionSize});
+  }
+  return regions;
+}
+
+u64 WindowsDolphinProcess::findMatchingView(const std::vector<MemoryRegion>& regions,
+                                            const char* const expected, const u64 size) const
+{
+  for (const auto& [baseAddress, regionSize] : regions)
+  {
+    if (regionSize == size && viewMatches(baseAddress, expected, size))
+      return baseAddress;
+  }
+  return 0;
+}
+
+bool WindowsDolphinProcess::viewMatches(const u64 baseAddress, const char* const expected,
+                                        const u64 size) const
+{
+  constexpr u64 chunkSize{0x10000};
+  constexpr int attempts{5};
+  std::vector<char> chunk(chunkSize);
+  for (u64 offset{0}; offset < size; offset += chunkSize)
+  {
+    const u64 length{(std::min)(chunkSize, size - offset)};
+    bool matched{false};
+    for (int i{0}; i < attempts && !matched; ++i)
+    {
+      SIZE_T nread{};
+      if (!ReadProcessMemory(m_hDolphin, reinterpret_cast<void*>(baseAddress + offset),
+                             chunk.data(), length, &nread) ||
+          nread != length)
+        return false;
+      matched = std::memcmp(chunk.data(), expected + offset, length) == 0;
+    }
+    if (!matched)
+      return false;
+  }
+  return true;
+}
+
+bool WindowsDolphinProcess::obtainEmuRAMInformationsByScanning()
+{
   // In a first pass, attempt to parse data structures from the top of the memory region.
-  std::vector<MemoryMapLine> memoryMapLines;
+  std::vector<MemoryRegion> memoryMapLines;
   {
     MEMORY_BASIC_INFORMATION info{};
 
@@ -102,65 +306,24 @@ bool WindowsDolphinProcess::obtainEmuRAMInformations()
     }
   }
 
-  SystemInfo systemInfo{};
-  DolphinOSGlobals dolphinOSGlobals{};
-  WiiSpecificInfo wiiSpecificInfo{};
-
-  // In a first pass, attempt to parse data structures from the top of the memory region.
+  std::vector<char> header(CONSOLE_HEADER_SIZE);
   for (const auto& [baseAddress, size] : memoryMapLines)
   {
     SIZE_T nread{};
-    if (!ReadProcessMemory(m_hDolphin, reinterpret_cast<void*>(baseAddress + SYSTEM_INFO_OFFSET),
-                           reinterpret_cast<char*>(&systemInfo), sizeof(systemInfo), &nread))
-      continue;
-    if (nread != sizeof(systemInfo))
-      continue;
-    if (!ReadProcessMemory(
-            m_hDolphin, reinterpret_cast<void*>(baseAddress + DOLPHIN_OS_GLOBALS_OFFSET),
-            reinterpret_cast<char*>(&dolphinOSGlobals), sizeof(dolphinOSGlobals), &nread))
-      continue;
-    if (nread != sizeof(dolphinOSGlobals))
-      continue;
-    if (!ReadProcessMemory(
-            m_hDolphin, reinterpret_cast<void*>(baseAddress + WII_SPECIFIC_INFO_OFFSET),
-            reinterpret_cast<char*>(&wiiSpecificInfo), sizeof(wiiSpecificInfo), &nread))
-      continue;
-    if (nread != sizeof(wiiSpecificInfo))
+    if (!ReadProcessMemory(m_hDolphin, reinterpret_cast<void*>(baseAddress), header.data(),
+                           header.size(), &nread) ||
+        nread != header.size())
       continue;
 
-    // GameCube or Triforce game.
-    if (systemInfo.isDiscMagicWordGCKnown() && systemInfo.isBootCodeKnown())
-    {
-      m_emuRAMAddressStart = baseAddress;
-      m_MEM1Size = dolphinOSGlobals.getSimulatedMemorySize();
-      m_ARAMSize = dolphinOSGlobals.getARAMSize();
-      break;
-    }
+    ConsoleInfo console{};
+    if (!parseConsoleHeader(header.data(), console))
+      continue;
 
-    // Wii game.
-    if (systemInfo.isDiscMagicWordWiiKnown() && systemInfo.isBootCodeKnown())
-    {
-      m_emuRAMAddressStart = baseAddress;
-      m_MEM1Size = wiiSpecificInfo.getSimulatedMEM1Size();
-      m_MEM2Size = wiiSpecificInfo.getSimulatedMEM2Size();
-      break;
-    }
-
-    // WAD game.
-    // NOTE: All magic words happen to be null when a WAD game is running. One consistency check
-    // that can be performed is compare the physical and simulated memory in the two structures
-    // where they are written: if they match and have a reasonable size, it is likely a WAD game.
-    if (systemInfo.isNull() &&
-        Common::isInBounds(0x01800000U, systemInfo.getPhysicalMemorySize(), 0x08000000U) &&
-        systemInfo.getPhysicalMemorySize() == wiiSpecificInfo.getPhysicalMEM1Size() &&
-        Common::isInBounds(0x01800000U, dolphinOSGlobals.getSimulatedMemorySize(), 0x08000000U) &&
-        dolphinOSGlobals.getSimulatedMemorySize() == wiiSpecificInfo.getSimulatedMEM1Size())
-    {
-      m_emuRAMAddressStart = baseAddress;
-      m_MEM1Size = wiiSpecificInfo.getSimulatedMEM1Size();
-      m_MEM2Size = wiiSpecificInfo.getSimulatedMEM2Size();
-      break;
-    }
+    m_emuRAMAddressStart = baseAddress;
+    m_MEM1Size = console.mem1Size;
+    m_MEM2Size = console.mem2Size;
+    m_ARAMSize = console.aramSize;
+    break;
   }
 
   // Second loop to find either the ARAM address (GameCube or Triforce) or the MEM2 address (Wii).
