@@ -109,3 +109,8 @@ void MemViewerWidget::setStructDefs(StructTreeNode* baseNode)
 {
   m_memViewer->setStructDefs(baseNode);
 }
+
+void MemViewerWidget::setWatchModel(const MemWatchModel* const watchModel)
+{
+  m_memViewer->setWatchModel(watchModel);
+}

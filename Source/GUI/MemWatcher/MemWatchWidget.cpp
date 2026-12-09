@@ -845,6 +845,11 @@ QTimer* MemWatchWidget::getFreezeTimer() const
   return m_freezeTimer;
 }
 
+const MemWatchModel* MemWatchWidget::getWatchModel() const
+{
+  return m_watchModel;
+}
+
 void MemWatchWidget::openWatchFile(const QString& fileName)
 {
   QString srcFileName;

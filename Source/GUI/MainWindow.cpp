@@ -252,6 +252,7 @@ void MainWindow::makeMemViewer()
   m_viewer->setWindowIcon(windowIcon());
   connect(m_viewer, &MemViewerWidget::mustUnhook, this, &MainWindow::onUnhook);
   connect(m_viewer, &MemViewerWidget::addWatchRequested, m_watcher, &MemWatchWidget::addWatchEntry);
+  m_viewer->setWatchModel(m_watcher->getWatchModel());
   connect(m_watcher, &MemWatchWidget::goToAddressInViewer, this,
           &MainWindow::onOpenMemViewerWithAddress);
 }

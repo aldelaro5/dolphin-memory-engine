@@ -9,10 +9,14 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <vector>
+
 #include "../../Common/CommonTypes.h"
 #include "../../Common/MemoryCommon.h"
 #include "../../MemoryWatch/MemWatchEntry.h"
 #include "../../Structs/StructTreeNode.h"
+
+class MemWatchModel;
 
 class MemViewer : public QAbstractScrollArea
 {
@@ -42,6 +46,7 @@ public:
   void updateViewer();
   void memoryValidityChanged(bool valid);
   void setStructDefs(StructTreeNode* baseNode);
+  void setWatchModel(const MemWatchModel* watchModel);
 
 signals:
   void memErrorOccured();
@@ -90,6 +95,7 @@ private:
   bool handleNaviguationKey(int key, bool shiftIsHeld);
   bool writeCharacterToSelectedMemory(char byteToWrite);
   void updateMemoryData();
+  void updateWatchedCells();
   void changeMemoryRegion(MemoryRegion region);
   void renderColumnsHeaderText(QPainter& painter) const;
   void renderRowHeaderText(QPainter& painter, int rowIndex) const;
@@ -102,6 +108,7 @@ private:
   void renderCarret(QPainter& painter, int rowIndex, int columnIndex);
   void determineMemoryTextRenderProperties(int rowIndex, int columnIndex, bool& drawCarret,
                                            QColor& bgColor, QColor& fgColor);
+  static QColor getWatchedCellColor();
   std::string memToStrFormatted(const int rowIndex, const int columnIndex) const;
   QString getEditAllText() const;
 
@@ -125,6 +132,7 @@ private:
   char* m_updatedRawMemoryData = nullptr;
   char* m_lastRawMemoryData = nullptr;
   int* m_memoryMsElapsedLastChange = nullptr;
+  std::vector<bool> m_watchedCells;
   bool m_editingHex = false;
   int m_carrotIndex = 0;
   bool m_disableScrollContentEvent = false;
@@ -144,4 +152,5 @@ private:
   bool m_absoluteBranch = true;  // true = absolute, false = relative
 
   StructTreeNode* m_structDefs;
+  const MemWatchModel* m_watchModel = nullptr;
 };

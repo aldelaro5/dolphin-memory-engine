@@ -88,6 +88,14 @@ public:
   void setupContainersRecursive(MemWatchTreeNode* node);
   void setContainerCount(MemWatchTreeNode* node, size_t count);
 
+  struct WatchedRange
+  {
+    u32 address;
+    size_t size;
+  };
+  // Also includes each pointer of a pointer watch's chain
+  std::vector<WatchedRange> getWatchedRanges() const;
+
 signals:
   void dataEdited(const QModelIndex& index, const QVariant& value, int role);
   void writeFailed(const QModelIndex& index, Common::MemOperationReturnCode writeReturn);
@@ -114,6 +122,9 @@ private:
   void expandArrayNode(MemWatchTreeNode* node);
   void collapseArrayNode(MemWatchTreeNode* node);
   int getTotalContainerLength(MemWatchEntry* entry);
+  size_t getEntryDataLength(const MemWatchEntry* entry) const;
+  void collectWatchedRangesRecursive(const MemWatchTreeNode* node,
+                                     std::vector<WatchedRange>& ranges) const;
 
   MemWatchTreeNode* m_rootNode;
   MemWatchEntry* m_placeholderEntry;
