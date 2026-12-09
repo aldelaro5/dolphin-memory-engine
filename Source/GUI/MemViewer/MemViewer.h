@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <QAbstractScrollArea>
 #include <QColor>
 #include <QElapsedTimer>
@@ -110,6 +112,7 @@ private:
                                            QColor& bgColor, QColor& fgColor);
   static QColor getWatchedCellColor();
   std::string memToStrFormatted(const int rowIndex, const int columnIndex) const;
+  std::optional<u32> getPointerAtIndex(int index) const;
   QString getEditAllText() const;
 
   int m_numRows = 16;
@@ -150,6 +153,7 @@ private:
   Common::MemBase m_base = Common::MemBase::base_hexadecimal;
   bool m_isUnsigned = false;
   bool m_absoluteBranch = true;  // true = absolute, false = relative
+  bool m_highlightPointers = true;
 
   StructTreeNode* m_structDefs;
   const MemWatchModel* m_watchModel = nullptr;

@@ -128,6 +128,11 @@ int SConfig::getViewerNbrBytesSeparator() const
   return value("viewerSettings/nbrBytesSeparator", 1).toInt();
 }
 
+bool SConfig::getViewerHighlightPointers() const
+{
+  return value("viewerSettings/highlightPointers", true).toBool();
+}
+
 void SConfig::setWatchModel(const QString& json)
 {
   setValue("watchModel", json);
@@ -191,6 +196,11 @@ void SConfig::setScannerShowThreshold(const int scannerShowThreshold)
 void SConfig::setViewerNbrBytesSeparator(const int viewerNbrBytesSeparator)
 {
   setValue("viewerSettings/nbrBytesSeparator", viewerNbrBytesSeparator);
+}
+
+void SConfig::setViewerHighlightPointers(const bool enabled)
+{
+  setValue("viewerSettings/highlightPointers", enabled);
 }
 
 bool SConfig::getAutoloadLastFile() const

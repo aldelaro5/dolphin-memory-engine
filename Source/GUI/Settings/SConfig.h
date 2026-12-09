@@ -41,6 +41,7 @@ public:
   int getScannerShowThreshold() const;
 
   int getViewerNbrBytesSeparator() const;
+  bool getViewerHighlightPointers() const;
 
   void setMainWindowGeometry(QByteArray const&);
   void setMainWindowState(QByteArray const&);
@@ -59,6 +60,7 @@ public:
   void setScannerShowThreshold(int scannerShowThreshold);
 
   void setViewerNbrBytesSeparator(int viewerNbrBytesSeparator);
+  void setViewerHighlightPointers(bool enabled);
 
   bool ownsSettingsFile() const;
 
