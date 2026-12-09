@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.aldelaro5.dolphin-memory-engine</id>
+  <name>Dolphin Memory Engine</name>
+  <summary>RAM search and editing tool for the Dolphin Emulator</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.aldelaro5">
+    <name>aldelaro5</name>
+  </developer>
+  <description>
+    <p>
+      A RAM search program designed to search, track, and edit the emulated memory of the Dolphin Emulator during runtime.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.aldelaro5.dolphin-memory-engine.desktop</launchable>
+  <url type="homepage">https://github.com/aldelaro5/dolphin-memory-engine</url>
+  <url type="bugtracker">https://github.com/aldelaro5/dolphin-memory-engine/issues</url>
+  <categories>
+    <category>Game</category>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>
