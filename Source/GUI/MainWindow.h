@@ -43,6 +43,7 @@ public:
   void onCollapseGroupsOnSaveTriggered(bool checked);
   void onAutoHookToggled(bool checked);
   void onHookIfNotHooked();
+  void onCheckHookAlive();
   void onOpenMenViewer();
   void onOpenMemViewerWithAddress(u32 address);
   void updateMem2Status();
@@ -82,6 +83,7 @@ private:
   StructEditorWidget* m_structEditor{};
 
   QTimer m_autoHookTimer;
+  QTimer m_hookAliveTimer;
   int m_partialHookRehookAttempts{0};
   bool m_permissionHelpShown{false};
   bool m_restartRequested{false};
