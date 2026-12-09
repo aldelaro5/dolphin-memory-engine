@@ -40,6 +40,8 @@ private:
   void fillFields(MemWatchEntry* entry);
 
   void updatePreview();
+  void updateFormulaAvailability();
+  bool validateFormula();
   bool validateAndSetAddress();
   bool validateAndSetOffset(int index);
   void addPointerOffset();
@@ -57,6 +59,7 @@ private:
   QCheckBox* m_chkBoundToPointer{};
   QLineEdit* m_lblValuePreview{};
   QLineEdit* m_txbLabel{};
+  QLineEdit* m_txbFormula{};
   QComboBox* m_cmbTypes{};
   QSpinBox* m_spnLength{};
   QGroupBox* m_pointerWidget{};

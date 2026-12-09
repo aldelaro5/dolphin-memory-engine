@@ -22,6 +22,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "../../Common/ExpressionEvaluator.h"
 #include "../../Common/MemoryCommon.h"
 #include "../../MemoryWatch/MemWatchEntry.h"
 #include "../GUICommon.h"
@@ -275,6 +276,12 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
         connect(editValue, &QAction::triggered, this,
                 [this, index]() { m_watchView->edit(index); });
         contextMenu->addAction(editValue);
+        if (MemWatchEntry::typeSupportsFormula(entry->getType()))
+        {
+          QAction* const setFormula{new QAction(tr("Set &Formula..."), this)};
+          connect(setFormula, &QAction::triggered, this, [this, entry]() { onSetFormula(entry); });
+          contextMenu->addAction(setFormula);
+        }
         contextMenu->addSeparator();
       }
     }
@@ -537,6 +544,31 @@ void MemWatchWidget::onWatchDoubleClicked(const QModelIndex& index)
         m_watchModel->setContainerCount(node, newCount);
     }
   }
+}
+
+void MemWatchWidget::onSetFormula(MemWatchEntry* const entry)
+{
+  QString formula = entry->getFormula();
+  while (true)
+  {
+    bool ok{};
+    formula = QInputDialog::getText(
+        this, tr("Set Formula"),
+        tr("Expression to display the value with, where x is the raw value (e.g. x * 40).\n"
+           "Leave empty to show the raw value."),
+        QLineEdit::Normal, formula, &ok);
+    if (!ok)
+      return;
+    std::string error;
+    if (formula.trimmed().isEmpty() ||
+        Common::evaluateExpression(formula.toStdString(), 0.0, &error))
+      break;
+    QMessageBox::critical(
+        this, tr("Invalid formula"),
+        tr("The formula could not be understood: %1").arg(QString::fromStdString(error)));
+  }
+  entry->setFormula(formula);
+  m_hasUnsavedChanges = true;
 }
 
 void MemWatchWidget::onDataEdited(const QModelIndex& index, const QVariant& value, const int role)

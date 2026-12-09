@@ -12,6 +12,7 @@
 #include <QJsonArray>
 
 #include "../Common/CommonUtils.h"
+#include "../Common/ExpressionEvaluator.h"
 #include "../DolphinProcess/DolphinAccessor.h"
 
 MemWatchEntry::MemWatchEntry(QString label, const u32 consoleAddress, const Common::MemType type,
@@ -43,7 +44,7 @@ MemWatchEntry::MemWatchEntry(MemWatchEntry* entry)
       m_base(entry->m_base), m_isUnsigned(entry->m_isUnsigned),
       m_absoluteBranch(entry->m_absoluteBranch), m_boundToPointer(entry->m_boundToPointer),
       m_pointerOffsets(entry->m_pointerOffsets), m_isValidPointer(entry->m_isValidPointer),
-      m_length(entry->m_length), m_structName(entry->m_structName),
+      m_length(entry->m_length), m_structName(entry->m_structName), m_formula(entry->m_formula),
       m_curActualAddress(entry->m_curActualAddress), m_collectionCount(entry->m_collectionCount)
 {
   m_memory = new char[getSizeForType(entry->getType(), entry->getLength())];
@@ -198,6 +199,23 @@ void MemWatchEntry::setPointerOffset(const int pointerOffset, int index)
 void MemWatchEntry::removeOffset()
 {
   m_pointerOffsets.pop_back();
+}
+
+QString MemWatchEntry::getFormula() const
+{
+  return m_formula;
+}
+
+void MemWatchEntry::setFormula(const QString& formula)
+{
+  m_formula = formula.trimmed();
+}
+
+bool MemWatchEntry::typeSupportsFormula(const Common::MemType type)
+{
+  return type == Common::MemType::type_byte || type == Common::MemType::type_halfword ||
+         type == Common::MemType::type_word || type == Common::MemType::type_doubleword ||
+         type == Common::MemType::type_float || type == Common::MemType::type_double;
 }
 
 QString MemWatchEntry::getStructName() const
@@ -396,6 +414,62 @@ std::string MemWatchEntry::getStringFromMemory() const
                                       m_absoluteBranch ? m_consoleAddress : 0);
 }
 
+std::string MemWatchEntry::getDisplayStringFromMemory() const
+{
+  const std::string raw = getStringFromMemory();
+  if (m_formula.isEmpty() || !typeSupportsFormula(m_type) || raw == "???")
+    return raw;
+
+  double x = 0.0;
+  switch (m_type)
+  {
+  case Common::MemType::type_byte:
+    x = m_isUnsigned ? Common::bit_cast<u8>(*m_memory) :
+                       static_cast<double>(Common::bit_cast<s8>(*m_memory));
+    break;
+  case Common::MemType::type_halfword:
+  {
+    u16 v{};
+    std::memcpy(&v, m_memory, sizeof(v));
+    x = m_isUnsigned ? v : static_cast<double>(static_cast<s16>(v));
+    break;
+  }
+  case Common::MemType::type_word:
+  {
+    u32 v{};
+    std::memcpy(&v, m_memory, sizeof(v));
+    x = m_isUnsigned ? v : static_cast<double>(static_cast<s32>(v));
+    break;
+  }
+  case Common::MemType::type_doubleword:
+  {
+    u64 v{};
+    std::memcpy(&v, m_memory, sizeof(v));
+    x = m_isUnsigned ? static_cast<double>(v) : static_cast<double>(static_cast<s64>(v));
+    break;
+  }
+  case Common::MemType::type_float:
+  {
+    float v{};
+    std::memcpy(&v, m_memory, sizeof(v));
+    x = v;
+    break;
+  }
+  case Common::MemType::type_double:
+    std::memcpy(&x, m_memory, sizeof(x));
+    break;
+  default:
+    return raw;
+  }
+
+  const std::optional<double> result = Common::evaluateExpression(m_formula.toStdString(), x);
+  if (!result)
+    return "Invalid formula";
+  std::ostringstream ss;
+  ss << std::setprecision(10) << *result;
+  return ss.str();
+}
+
 Common::MemOperationReturnCode MemWatchEntry::writeMemoryFromString(const std::string& inputString)
 {
   Common::MemOperationReturnCode writeReturn = Common::MemOperationReturnCode::OK;
@@ -459,6 +533,9 @@ void MemWatchEntry::readFromJson(const QJsonObject& json)
 
   if (json["absoluteBranch"] != QJsonValue::Undefined)
     m_absoluteBranch = json["absoluteBranch"].toBool();
+
+  if (json["formula"] != QJsonValue::Undefined)
+    setFormula(json["formula"].toString());
 }
 
 void MemWatchEntry::writeToJson(QJsonObject& json) const
@@ -495,4 +572,6 @@ void MemWatchEntry::writeToJson(QJsonObject& json) const
   }
 
   json["absoluteBranch"] = m_absoluteBranch;
+  if (!m_formula.isEmpty())
+    json["formula"] = m_formula;
 }
