@@ -142,6 +142,32 @@ void DlgAddWatchEntry::initialiseWidgets()
 
   m_lblContainerType = new QLabel(this);
   m_lblContainerType->setText(noContainerSetText);
+
+  m_countSourceWidget = new QWidget(this);
+  m_chkCountFromMemory = new QCheckBox(tr("Read the count from memory"), m_countSourceWidget);
+  m_chkCountFromMemory->setToolTip(
+      tr("Use the value of an integer in memory (which can be behind a pointer) as the number of "
+         "elements, updated live."));
+  m_btnSetupCountSource = new QPushButton(tr("Setup Count Source"), m_countSourceWidget);
+  m_lblCountSource = new QLabel(m_countSourceWidget);
+  connect(m_chkCountFromMemory, &QCheckBox::toggled, this, [this](const bool checked) {
+    if (checked && m_entry->getCountEntry() == nullptr)
+    {
+      onSetupCountSource();
+      if (m_entry->getCountEntry() == nullptr)
+      {
+        const QSignalBlocker blocker(m_chkCountFromMemory);
+        m_chkCountFromMemory->setChecked(false);
+      }
+    }
+    else if (!checked)
+    {
+      m_entry->setCountEntry(nullptr);
+    }
+    updateCountSourceControls();
+  });
+  connect(m_btnSetupCountSource, &QPushButton::clicked, this,
+          &DlgAddWatchEntry::onSetupCountSource);
 }
 
 void DlgAddWatchEntry::makeLayouts()
@@ -166,6 +192,12 @@ void DlgAddWatchEntry::makeLayouts()
   super_layout_type->addLayout(layout_type);
   super_layout_type->addWidget(m_lblContainerType);
   super_layout_type->addWidget(m_btnSetupContainerEntry);
+  QHBoxLayout* const countSourceLayout{new QHBoxLayout(m_countSourceWidget)};
+  countSourceLayout->setContentsMargins(0, 0, 0, 0);
+  countSourceLayout->addWidget(m_chkCountFromMemory);
+  countSourceLayout->addWidget(m_lblCountSource, 1);
+  countSourceLayout->addWidget(m_btnSetupCountSource);
+  super_layout_type->addWidget(m_countSourceWidget);
 
   QWidget* widget_type = new QWidget;
   widget_type->setLayout(super_layout_type);
@@ -335,6 +367,60 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
   }
   updateFormulaAvailability();
   updateBitfieldControls();
+  {
+    const QSignalBlocker blocker(m_chkCountFromMemory);
+    m_chkCountFromMemory->setChecked(m_entry->getCountEntry() != nullptr);
+  }
+  updateCountSourceControls();
+}
+
+void DlgAddWatchEntry::updateCountSourceControls()
+{
+  const bool isArray = m_entry->getType() == Common::MemType::type_array;
+  m_countSourceWidget->setVisible(isArray);
+  const bool fromMemory = m_entry->getCountEntry() != nullptr;
+  m_btnSetupCountSource->setVisible(fromMemory);
+  m_lblCountSource->setVisible(fromMemory);
+  m_lblCountSource->setText(getCountSourceText());
+  m_spnContainerCount->setEnabled(!fromMemory);
+}
+
+QString DlgAddWatchEntry::getCountSourceText() const
+{
+  const MemWatchEntry* const countEntry{m_entry->getCountEntry()};
+  if (countEntry == nullptr)
+    return {};
+  QString text = QString("%1 at %2")
+                     .arg(GUICommon::getStringFromType(countEntry->getType()))
+                     .arg(countEntry->getConsoleAddress(), 8, 16, QChar('0'))
+                     .toUpper();
+  if (countEntry->isBoundToPointer())
+    text += tr(" (pointer, %1 levels)").arg(countEntry->getPointerLevel());
+  return text;
+}
+
+void DlgAddWatchEntry::onSetupCountSource()
+{
+  // The dialog takes ownership
+  MemWatchEntry* const countEntry{
+      m_entry->getCountEntry() != nullptr ? new MemWatchEntry(m_entry->getCountEntry()) : nullptr};
+  DlgAddWatchEntry dlg(countEntry == nullptr, countEntry, {}, this);
+  dlg.setWindowTitle(tr("Array Count Source"));
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+
+  MemWatchEntry* const newCountEntry{dlg.stealEntry()};
+  if (!MemWatchEntry::typeSupportsBitfield(newCountEntry->getType()))
+  {
+    delete newCountEntry;
+    QMessageBox::critical(this, tr("Invalid count source"),
+                          tr("The count must be read from an integer type (byte, halfword, word "
+                             "or doubleword)."));
+    return;
+  }
+  newCountEntry->setSignedUnsigned(true);
+  m_entry->setCountEntry(newCountEntry);
+  updateCountSourceControls();
 }
 
 void DlgAddWatchEntry::updateBitfieldControls()
@@ -521,6 +607,7 @@ void DlgAddWatchEntry::onTypeChange(int index)
   m_entry->setTypeAndLength(theType, m_spnLength->value());
   updateFormulaAvailability();
   updateBitfieldControls();
+  updateCountSourceControls();
   if (!m_isForStructField && validateAndSetAddress())
     updatePreview();
 }
@@ -597,9 +684,15 @@ void DlgAddWatchEntry::accept()
     else
       m_entry->setStructName(QString());
     if (m_entry->getType() == Common::MemType::type_array)
-      m_entry->setContainerCount(m_spnContainerCount->value());
+    {
+      if (m_entry->getCountEntry() == nullptr)
+        m_entry->setContainerCount(m_spnContainerCount->value());
+    }
     else
+    {
       m_entry->setContainerCount(1);
+      m_entry->setCountEntry(nullptr);
+    }
     setResult(QDialog::Accepted);
     hide();
   }

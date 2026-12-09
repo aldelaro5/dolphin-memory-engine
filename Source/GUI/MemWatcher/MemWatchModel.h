@@ -126,6 +126,8 @@ private:
   void collectWatchedRangesRecursive(const MemWatchTreeNode* node,
                                      std::vector<WatchedRange>& ranges) const;
 
+  static constexpr size_t s_maxDynamicArrayCount = 9999;
+
   MemWatchTreeNode* m_rootNode;
   MemWatchEntry* m_placeholderEntry;
   QMap<QString, StructDef*> m_structDefMap{};

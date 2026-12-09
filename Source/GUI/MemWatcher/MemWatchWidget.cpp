@@ -544,7 +544,8 @@ void MemWatchWidget::onWatchDoubleClicked(const QModelIndex& index)
     }
 
     if (index.column() == MemWatchModel::WATCH_COL_VALUE &&
-        node->getEntry()->getType() == Common::MemType::type_array)
+        node->getEntry()->getType() == Common::MemType::type_array &&
+        node->getEntry()->getCountEntry() == nullptr)
     {
       bool ok{};
       size_t newCount = QInputDialog::getInt(

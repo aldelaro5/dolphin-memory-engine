@@ -70,6 +70,20 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, const QMode
                                              bool readSucess)
 {
   if (!node->isGroup() && node->getEntry() != nullptr &&
+      node->getEntry()->getType() == Common::MemType::type_array)
+  {
+    const std::optional<size_t> dynamicCount{
+        node->getEntry()->readDynamicCount(s_maxDynamicArrayCount)};
+    if (dynamicCount && *dynamicCount != node->getEntry()->getContainerCount())
+    {
+      setContainerCount(node, *dynamicCount);
+      const QModelIndex nodeIndex{getIndexFromTreeNode(node)};
+      emit dataChanged(nodeIndex.siblingAtColumn(WATCH_COL_TYPE),
+                       nodeIndex.siblingAtColumn(WATCH_COL_TYPE));
+    }
+  }
+
+  if (!node->isGroup() && node->getEntry() != nullptr &&
       GUICommon::isContainerType(node->getEntry()->getType()) &&
       node->getEntry()->hasAddressChanged())
     updateContainerAddresses(node);
@@ -403,7 +417,8 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
                  entry->getType() == Common::MemType::type_array)
           {
             suffix.seekp(0);
-            suffix << ">[" + std::to_string(entry->getContainerCount()) + "]";
+            suffix << ">[" + std::to_string(entry->getContainerCount()) +
+                          (entry->getCountEntry() != nullptr ? " (from memory)" : "") + "]";
             entry = entry->getContainerEntry();
             if (entry->getType() == Common::MemType::type_struct)
               prefix << entry->getStructName().toStdString();
@@ -1246,7 +1261,16 @@ void MemWatchModel::setupContainersRecursive(MemWatchTreeNode* node)
 void MemWatchModel::setContainerCount(MemWatchTreeNode* node, size_t count)
 {
   node->getEntry()->setContainerCount(count);
-  setupArrayNode(node);
+  // An expanded array with 0 children would look unset to setupArrayNode()
+  if (node->isExpanded())
+  {
+    collapseArrayNode(node);
+    expandArrayNode(node);
+  }
+  else
+  {
+    setupArrayNode(node);
+  }
 }
 
 void MemWatchModel::setupArrayNode(MemWatchTreeNode* node)
