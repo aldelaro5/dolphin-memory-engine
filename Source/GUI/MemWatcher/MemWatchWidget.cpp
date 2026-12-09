@@ -31,6 +31,32 @@
 #include "Dialogs/DlgImportCTFile.h"
 #include "Dialogs/DlgOffsetWatches.h"
 
+namespace
+{
+class MemWatchTreeView : public QTreeView
+{
+public:
+  using QTreeView::QTreeView;
+
+protected:
+  void dataChanged(const QModelIndex& topLeft, const QModelIndex& bottomRight,
+                   const QList<int>& roles) override
+  {
+    // The periodic value refresh can't change row heights, so skip QTreeView recomputing the size
+    // hint of every row in the range and only repaint the value column.
+    if (topLeft.column() == MemWatchModel::WATCH_COL_VALUE &&
+        bottomRight.column() == MemWatchModel::WATCH_COL_VALUE &&
+        roles == QList<int>{Qt::DisplayRole})
+    {
+      viewport()->update(columnViewportPosition(MemWatchModel::WATCH_COL_VALUE), 0,
+                         columnWidth(MemWatchModel::WATCH_COL_VALUE), viewport()->height());
+      return;
+    }
+    QTreeView::dataChanged(topLeft, bottomRight, roles);
+  }
+};
+}  // namespace
+
 MemWatchWidget::MemWatchWidget(QWidget* parent) : QWidget(parent)
 {
   initialiseWidgets();
@@ -54,7 +80,7 @@ void MemWatchWidget::initialiseWidgets()
 
   m_watchDelegate = new MemWatchDelegate();
 
-  m_watchView = new QTreeView;
+  m_watchView = new MemWatchTreeView;
   m_watchView->setDragEnabled(true);
   m_watchView->setAcceptDrops(true);
   m_watchView->setDragDropMode(QAbstractItemView::InternalMove);
