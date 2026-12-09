@@ -39,10 +39,18 @@ signals:
 private:
   void initialiseWidgets();
   void makeLayouts();
+  void updateSelectionInfo();
 
   AddressInputWidget* m_txtJumpAddress{};
   QPushButton* m_btnGoToMEM1Start{};
   QPushButton* m_btnGoToSecondaryRAMStart{};
   QTimer* m_updateMemoryTimer{};
   MemViewer* m_memViewer{};
+  QLineEdit* m_txtSelAddress{};
+  QLineEdit* m_txtSelHex{};
+  QLineEdit* m_txtSelSigned{};
+  QLineEdit* m_txtSelUnsigned{};
+  QLineEdit* m_txtSelFloat{};
+  QLineEdit* m_txtSelDouble{};
+  QLineEdit* m_txtSelBinary{};
 };

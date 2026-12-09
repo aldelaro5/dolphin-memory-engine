@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <utility>
 
 #include <QAbstractScrollArea>
 #include <QColor>
@@ -44,6 +45,7 @@ public:
   void paintEvent(QPaintEvent* event) override;
   void scrollContentsBy(int dx, int dy) override;
   u32 getCurrentFirstAddress() const;
+  std::pair<u32, size_t> getSelection() const;
   void jumpToAddress(u32 address);
   void updateViewer();
   void memoryValidityChanged(bool valid);
