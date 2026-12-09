@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.16)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(GCC_min_version 10)
@@ -84,19 +84,78 @@ set(SRCS ${DolphinProcessSrc}
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 if (WIN32)
-    find_package(Qt6Widgets QUIET)
-	  if (NOT Qt6Widgets_FOUND)
-		    message(STATUS "Qt package not found, using external lib")
-		    list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_LIST_DIR}\\..\\Externals\\Qt\\Qt6.8.3\\x64")
-		    find_package(Qt6Widgets REQUIRED)
-	  endif ()
+    set(USE_SYSTEM_QT6_DEFAULT OFF)
 else ()
-	  find_package(Qt6Widgets REQUIRED)
+    set(USE_SYSTEM_QT6_DEFAULT ON)
+endif ()
+set(USE_SYSTEM_QT6 ${USE_SYSTEM_QT6_DEFAULT} CACHE STRING
+    "Use system Qt 6 (ON/OFF/AUTO). The bundled static Qt is only available on Windows.")
+
+# Prebuilt static Qt from dme-ext-win-qt releases
+set(QT_REPO "https://github.com/dreamsyntax/dme-ext-win-qt")
+set(QT_TAG 6.8.3)
+set(QT_HASH_x64 "da3dd707b0c57dde4f77c5f11ce25a83459f849b167c926f263687b1c91e5a71")
+set(QT_HASH_arm64 "e8e773ca54c4444fc7a11076461d28dd83e7b4f4e19218dc2d5669c1331f2c95")
+
+if (POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
 endif ()
 
-find_package(Qt6Core REQUIRED)
-find_package(Qt6Gui REQUIRED)
-find_package(Qt6Svg REQUIRED)
+function(dme_windows_arch PROCESSOR OUTPUT_VAR)
+    if (PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+        set(${OUTPUT_VAR} arm64 PARENT_SCOPE)
+    elseif (PROCESSOR MATCHES "^(x64|AMD64|amd64|x86_64)$")
+        set(${OUTPUT_VAR} x64 PARENT_SCOPE)
+    else ()
+        message(FATAL_ERROR "No bundled Qt for architecture: ${PROCESSOR}")
+    endif ()
+endfunction()
+
+function(dme_fetch_qt ARCH OUTPUT_VAR)
+    include(FetchContent)
+    FetchContent_Declare(qt-${ARCH}
+        URL ${QT_REPO}/releases/download/${QT_TAG}/qt-windows-${ARCH}.7z
+        URL_HASH SHA256=${QT_HASH_${ARCH}}
+        # Prebuilt binaries only, nothing to add_subdirectory()
+        SOURCE_SUBDIR NoCMakeLists
+    )
+    FetchContent_MakeAvailable(qt-${ARCH})
+    set(${OUTPUT_VAR} "${qt-${ARCH}_SOURCE_DIR}" PARENT_SCOPE)
+endfunction()
+
+macro(dme_use_bundled_qt6)
+    if (NOT WIN32)
+        message(FATAL_ERROR "Bundled Qt is only available on Windows. Install Qt 6 and set USE_SYSTEM_QT6=ON.")
+    endif ()
+    dme_windows_arch("${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" QT_TARGET_ARCH)
+    dme_windows_arch("${CMAKE_HOST_SYSTEM_PROCESSOR}" QT_HOST_ARCH)
+    message(STATUS "Using bundled static Qt (${QT_TARGET_ARCH})")
+
+    dme_fetch_qt(${QT_TARGET_ARCH} QT_INSTALL_DIR)
+    if (NOT QT_TARGET_ARCH STREQUAL QT_HOST_ARCH)
+        # Cross-compiling needs moc/rcc from a Qt that runs on the host
+        dme_fetch_qt(${QT_HOST_ARCH} QT_HOST_PATH)
+        set(QT_HOST_PATH "${QT_HOST_PATH}" CACHE PATH "" FORCE)
+    endif ()
+
+    set(Qt6_DIR "${QT_INSTALL_DIR}/lib/cmake/Qt6" CACHE PATH "" FORCE)
+    list(PREPEND CMAKE_PREFIX_PATH "${QT_INSTALL_DIR}")
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg)
+    set(USE_STATIC_QT ON)
+endmacro()
+
+if (USE_SYSTEM_QT6 STREQUAL "ON")
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg)
+elseif (USE_SYSTEM_QT6 STREQUAL "OFF")
+    dme_use_bundled_qt6()
+else ()
+    find_package(Qt6 QUIET COMPONENTS Core Gui Widgets Svg)
+    if (NOT Qt6_FOUND)
+        dme_use_bundled_qt6()
+    endif ()
+endif ()
+
+message(STATUS "Using Qt ${Qt6_VERSION}")
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -138,56 +197,24 @@ target_link_libraries(dolphin-memory-engine Qt6::Svg)
 
 if(WIN32)
     set_target_properties(dolphin-memory-engine PROPERTIES OUTPUT_NAME DolphinMemoryEngine)
-    if($<CONFIG:Debug>)
-        get_target_property(WIDGETDLL Qt6::Widgets IMPORTED_LOCATION_DEBUG)
-        get_target_property(COREDLL Qt6::Widgets IMPORTED_LOCATION_DEBUG)
-        get_target_property(GUIDLL Qt6::Widgets IMPORTED_LOCATION_DEBUG)
-        get_target_property(SVGDLL Qt6::Widgets IMPORTED_LOCATION_DEBUG)
-    else($<CONFIG:Debug>)
-        get_target_property(WIDGETDLL Qt6::Widgets IMPORTED_LOCATION_RELEASE)
-        get_target_property(COREDLL Qt6::Widgets IMPORTED_LOCATION_RELEASE)
-        get_target_property(GUIDLL Qt6::Widgets IMPORTED_LOCATION_RELEASE)
-        get_target_property(SVGDLL Qt6::Widgets IMPORTED_LOCATION_RELEASE)
-    endif($<CONFIG:Debug>)
-    add_custom_command(
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::Widgets>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::Core>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::Gui>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::Svg>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            $<TARGET_FILE_DIR:dolphin-memory-engine>/imageformats
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::QSvgPlugin>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>/imageformats
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            $<TARGET_FILE_DIR:dolphin-memory-engine>/platforms
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>/platforms
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            $<TARGET_FILE_DIR:dolphin-memory-engine>/styles
-        TARGET dolphin-memory-engine POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:Qt6::QModernWindowsStylePlugin>
-            $<TARGET_FILE_DIR:dolphin-memory-engine>/styles
-    )
+    if (NOT USE_STATIC_QT)
+        # Shared system Qt: copy the DLLs and plugins next to the executable
+        get_target_property(QT_MOC_LOCATION Qt6::moc IMPORTED_LOCATION)
+        get_filename_component(QT_BIN_DIR "${QT_MOC_LOCATION}" DIRECTORY)
+        find_program(WINDEPLOYQT_EXE windeployqt HINTS "${QT_BIN_DIR}")
+        if (NOT WINDEPLOYQT_EXE)
+            message(FATAL_ERROR "windeployqt not found in ${QT_BIN_DIR}")
+        endif ()
+        add_custom_command(TARGET dolphin-memory-engine POST_BUILD
+            COMMAND "${WINDEPLOYQT_EXE}"
+                $<IF:$<CONFIG:Debug>,--debug,--release>
+                --no-translations
+                --no-compiler-runtime
+                --no-system-d3d-compiler
+                --no-opengl-sw
+                "$<TARGET_FILE:dolphin-memory-engine>"
+        )
+    endif ()
 endif(WIN32)
 
 if(APPLE)

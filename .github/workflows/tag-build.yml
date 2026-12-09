@@ -30,17 +30,13 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v3
 
-      - name: Initialize submodules
-        run: git submodule update --init
-        shell: powershell
-        
       - name: Set APP_VERSION for tags
         run: echo "APP_VERSION=${{ github.ref_name }}" >> $env:GITHUB_ENV
         shell: powershell
 
       - name: Build
         run: |
-          cmake Source -B .\Source\bin -A x64 "-DCMAKE_PREFIX_PATH=..\Externals\Qt\Qt6.8.3\x64"
+          cmake Source -B .\Source\bin -A x64 -DUSE_SYSTEM_QT6=OFF
           cmake --build .\Source\bin --config ${{ matrix.configuration }} --parallel
         shell: powershell
 

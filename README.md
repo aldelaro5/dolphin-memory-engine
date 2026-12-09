@@ -46,9 +46,9 @@ Visual Studio 2022 and later is recommended. The Windows SDK Version 10.0.22621.
 
 The Windows SDK version 10.0.22621.0 comes with the C++ Desktop Development Workload of Visual Studio 2022 — other versions may work but are untested.
 
-Before proceeding, ensure the Qt submodule is initialized by running `git submodule update --init` at the repository's root. The files should appear at the `Externals\Qt` directory.
+CMake downloads a prebuilt static Qt during configuration, so no separate Qt install is needed. To use your own Qt install instead, set `USE_SYSTEM_QT6=ON` (or `AUTO`) and add it to `CMAKE_PREFIX_PATH`.
 
-Once complete, open the `Source` directory with Visual Studio's `Open a local folder` option.
+Open the `Source` directory with Visual Studio's `Open a local folder` option.
 
 ### Linux
 > _CMake and Qt 6 are required. Please refer to your distribution's documentation for specific instructions on how to install them._
