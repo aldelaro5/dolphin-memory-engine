@@ -225,6 +225,14 @@ u32 MemViewer::getCurrentFirstAddress() const
   return m_currentFirstAddress;
 }
 
+std::pair<u32, size_t> MemViewer::getSelection() const
+{
+  const int indexStart{m_StartBytesSelectionPosY * m_numColumns + m_StartBytesSelectionPosX};
+  const int indexEnd{m_EndBytesSelectionPosY * m_numColumns + m_EndBytesSelectionPosX};
+  return {m_currentFirstAddress + static_cast<u32>(indexStart),
+          static_cast<size_t>(indexEnd - indexStart + 1)};
+}
+
 void MemViewer::jumpToAddress(const u32 address)
 {
   if (DolphinComm::DolphinAccessor::isValidConsoleAddress(address))
