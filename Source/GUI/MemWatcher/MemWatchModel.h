@@ -103,10 +103,8 @@ signals:
   void dropSucceeded();
 
 private:
-  bool updateNodeValueRecursive(MemWatchTreeNode* node, const QModelIndex& parent = QModelIndex(),
-                                bool readSucess = true);
-  bool freezeNodeValueRecursive(MemWatchTreeNode* node, const QModelIndex& parent = QModelIndex(),
-                                bool writeSucess = true);
+  bool updateNodeValueRecursive(MemWatchTreeNode* node, bool readSucess = true);
+  bool freezeNodeValueRecursive(MemWatchTreeNode* node, bool writeSucess = true);
   MemWatchTreeNode* getLeastDeepNodeFromList(const QList<MemWatchTreeNode*>& nodes) const;
   int getNodeDeepness(const MemWatchTreeNode* node) const;
 

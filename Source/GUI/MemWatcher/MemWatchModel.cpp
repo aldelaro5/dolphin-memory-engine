@@ -66,8 +66,7 @@ void MemWatchModel::onFreezeTimer()
     emit writeFailed(QModelIndex(), Common::MemOperationReturnCode::operationFailed);
 }
 
-bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, const QModelIndex& parent,
-                                             bool readSucess)
+bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, bool readSucess)
 {
   if (!node->isGroup() && node->getEntry() != nullptr &&
       node->getEntry()->getType() == Common::MemType::type_array)
@@ -88,23 +87,33 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, const QMode
       node->getEntry()->hasAddressChanged())
     updateContainerAddresses(node);
 
-  QVector<MemWatchTreeNode*> children = node->getChildren();
-  for (MemWatchTreeNode* const child : children)
+  // Copied since reading can change the children of array nodes
+  const QVector<MemWatchTreeNode*> children = node->getChildren();
+  int firstEntryRow{-1};
+  int lastEntryRow{-1};
+  for (int row = 0; row < children.size(); ++row)
   {
+    MemWatchTreeNode* const child{children[row]};
     // Don't bother update children that aren't visible
     if (child->isGroup() && !child->isExpanded())
       continue;
 
-    // rowCount() is 0 for parents outside column 0.
-    const QModelIndex childIndex = index(child->getRow(), 0, parent);
-    readSucess = updateNodeValueRecursive(child, childIndex, readSucess);
+    readSucess = updateNodeValueRecursive(child, readSucess);
     if (!readSucess)
       return false;
-    if (!GUICommon::g_valueEditing && !child->isGroup())
+    if (!child->isGroup())
     {
-      const QModelIndex valueIndex = childIndex.siblingAtColumn(WATCH_COL_VALUE);
-      emit dataChanged(valueIndex, valueIndex);
+      if (firstEntryRow == -1)
+        firstEntryRow = row;
+      lastEntryRow = row;
     }
+  }
+
+  if (firstEntryRow != -1 && !GUICommon::g_valueEditing)
+  {
+    emit dataChanged(createIndex(firstEntryRow, WATCH_COL_VALUE, children[firstEntryRow]),
+                     createIndex(lastEntryRow, WATCH_COL_VALUE, children[lastEntryRow]),
+                     {Qt::DisplayRole});
   }
 
   MemWatchEntry* entry = node->getEntry();
@@ -114,14 +123,11 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, const QMode
   return true;
 }
 
-bool MemWatchModel::freezeNodeValueRecursive(MemWatchTreeNode* node, const QModelIndex& parent,
-                                             bool writeSucess)
+bool MemWatchModel::freezeNodeValueRecursive(MemWatchTreeNode* node, bool writeSucess)
 {
-  QVector<MemWatchTreeNode*> children = node->getChildren();
-  for (MemWatchTreeNode* const child : children)
+  for (MemWatchTreeNode* const child : node->getChildren())
   {
-    QModelIndex theIndex = index(child->getRow(), WATCH_COL_VALUE, parent);
-    writeSucess = freezeNodeValueRecursive(child, theIndex, writeSucess);
+    writeSucess = freezeNodeValueRecursive(child, writeSucess);
     if (!writeSucess)
       return false;
   }
