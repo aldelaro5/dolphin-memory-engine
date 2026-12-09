@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <QAbstractTableModel>
 
 #include "../../MemoryScanner/MemoryScanner.h"
@@ -32,8 +34,8 @@ public:
   bool removeRows(int row, int count, const QModelIndex& parent) override;
 
   u32 getResultAddress(int row) const;
-  void updateScanner();
-  void updateAfterScannerReset();
+  void changeResults(const std::function<void()>& change);
+  void refreshCurrentValues();
   void setShowThreshold(size_t showThreshold);
 
 private:

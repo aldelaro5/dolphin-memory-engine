@@ -451,9 +451,12 @@ void MemScanWidget::onFirstScan()
   m_memScanner->setBranchIsAbsolute(m_chkAbsoluteBranch->isChecked());
   m_memScanner->setEnforceMemAlignment(m_chkEnforceMemAlignment->isChecked());
   m_memScanner->setBase(static_cast<Common::MemBase>(m_btnGroupScanBase->checkedId()));
-  Common::MemOperationReturnCode scannerReturn =
-      m_memScanner->firstScan(getSelectedFilter(), m_txbSearchTerm1->text().toStdString(),
-                              m_txbSearchTerm2->text().toStdString());
+  Common::MemOperationReturnCode scannerReturn{};
+  m_resultsListModel->changeResults([&] {
+    scannerReturn =
+        m_memScanner->firstScan(getSelectedFilter(), m_txbSearchTerm1->text().toStdString(),
+                                m_txbSearchTerm2->text().toStdString());
+  });
   if (scannerReturn != Common::MemOperationReturnCode::OK)
   {
     handleScannerErrors(scannerReturn);
@@ -493,9 +496,12 @@ void MemScanWidget::onFirstScan()
 
 void MemScanWidget::onNextScan()
 {
-  Common::MemOperationReturnCode scannerReturn =
-      m_memScanner->nextScan(getSelectedFilter(), m_txbSearchTerm1->text().toStdString(),
-                             m_txbSearchTerm2->text().toStdString());
+  Common::MemOperationReturnCode scannerReturn{};
+  m_resultsListModel->changeResults([&] {
+    scannerReturn =
+        m_memScanner->nextScan(getSelectedFilter(), m_txbSearchTerm1->text().toStdString(),
+                               m_txbSearchTerm2->text().toStdString());
+  });
   if (scannerReturn != Common::MemOperationReturnCode::OK)
   {
     handleScannerErrors(scannerReturn);
@@ -518,10 +524,9 @@ void MemScanWidget::onNextScan()
 
 void MemScanWidget::onUndoScan()
 {
-  m_tblResulstList->scrollToTop();
   if (m_memScanner->hasUndo())
   {
-    m_memScanner->undoScan();
+    m_resultsListModel->changeResults([this] { m_memScanner->undoScan(); });
 
     const size_t resultsFound{m_memScanner->getResultCount()};
     m_lblResultCount->setText(tr("%1 result(s) found", "", static_cast<int>(resultsFound))
@@ -537,7 +542,6 @@ void MemScanWidget::onUndoScan()
       m_btnAddAll->setEnabled(false);
       m_btnAddSelection->setEnabled(false);
       m_btnRemoveSelection->setEnabled(false);
-      m_resultsListModel->updateAfterScannerReset();
     }
 
     m_btnUndoScan->setEnabled(m_memScanner->hasUndo());
@@ -550,8 +554,7 @@ void MemScanWidget::onUndoScan()
 
 void MemScanWidget::onResetScan()
 {
-  m_tblResulstList->scrollToTop();
-  m_memScanner->reset();
+  m_resultsListModel->changeResults([this] { m_memScanner->reset(); });
   m_lblResultCount->setText("");
   m_btnAddAll->setEnabled(false);
   m_btnAddSelection->setEnabled(false);
@@ -570,7 +573,6 @@ void MemScanWidget::onResetScan()
   m_chkAbsoluteBranch->setEnabled(true);
   m_chkEnforceMemAlignment->setEnabled(true);
   m_groupScanBase->setEnabled(true);
-  m_resultsListModel->updateAfterScannerReset();
   updateScanFilterChoices();
 }
 
@@ -647,7 +649,7 @@ void MemScanWidget::onCurrentValuesUpdateTimer()
 {
   if (m_memScanner->getResultCount() > 0 && m_memScanner->getResultCount() <= m_showThreshold)
   {
-    m_resultsListModel->updateScanner();
+    m_resultsListModel->refreshCurrentValues();
   }
 }
 

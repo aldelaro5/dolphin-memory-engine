@@ -87,22 +87,26 @@ QVariant ResultsListModel::headerData(int section, Qt::Orientation orientation, 
   return {};
 }
 
-void ResultsListModel::updateScanner()
-{
-  emit layoutChanged();
-}
-
-void ResultsListModel::updateAfterScannerReset()
+// Views may query rows while widgets are relaid out, so the scanner's results must only change
+// inside a model reset.
+void ResultsListModel::changeResults(const std::function<void()>& change)
 {
   beginResetModel();
+  change();
   endResetModel();
+}
+
+void ResultsListModel::refreshCurrentValues()
+{
+  const int rows{rowCount({})};
+  if (rows == 0)
+    return;
+  emit dataChanged(index(0, RESULT_COL_CURRENT), index(rows - 1, RESULT_COL_CURRENT));
 }
 
 void ResultsListModel::setShowThreshold(const size_t showThreshold)
 {
+  beginResetModel();
   m_showThreshold = showThreshold;
-  if (showThreshold < m_scanner->getResultCount())
-  {
-    emit layoutChanged();
-  }
+  endResetModel();
 }
