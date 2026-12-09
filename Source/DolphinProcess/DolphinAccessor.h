@@ -17,6 +17,7 @@ public:
     hooked,
     notRunning,
     noEmu,
+    noPermission,
     unHooked
   };
 

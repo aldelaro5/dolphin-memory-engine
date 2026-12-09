@@ -25,6 +25,7 @@ public:
     m_ARAMSize = 0;
     m_MEM1Size = 0;
     m_MEM2Size = 0;
+    m_permissionDenied = false;
   }
 
   IDolphinProcess(const IDolphinProcess&) = delete;
@@ -48,6 +49,8 @@ public:
   u32 getMEM1Size() const { return m_MEM1Size; }
   u32 getMEM2Size() const { return m_MEM2Size; }
 
+  bool isPermissionDenied() const { return m_permissionDenied; }
+
 protected:
   int m_PID = -1;
   u64 m_emuRAMAddressStart = 0;
@@ -58,6 +61,7 @@ protected:
   u32 m_ARAMSize = 0;
   u32 m_MEM1Size = 0;
   u32 m_MEM2Size = 0;
+  bool m_permissionDenied = false;
 };
 
 constexpr u32 SYSTEM_INFO_OFFSET{0x00000018};

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
@@ -19,7 +20,7 @@
 namespace
 {
 bool readFromRAM(const pid_t pid, const u64 ramAddress, const u32 offset, char* const buffer,
-                 const size_t size)
+                 const size_t size, bool* const permissionDenied = nullptr)
 {
   iovec local{};
   local.iov_base = buffer;
@@ -32,7 +33,8 @@ bool readFromRAM(const pid_t pid, const u64 ramAddress, const u32 offset, char* 
   const ssize_t nread{process_vm_readv(pid, &local, 1, &remote, 1, 0)};
   if (nread == -1)
   {
-    // A more specific error type should be available in `errno` (if ever interested).
+    if (permissionDenied && errno == EPERM)
+      *permissionDenied = true;
     return false;
   }
 
@@ -93,7 +95,8 @@ bool LinuxDolphinProcess::obtainEmuRAMInformations()
       continue;
 
     if (!::readFromRAM(m_PID, firstAddress, SYSTEM_INFO_OFFSET,
-                       reinterpret_cast<char*>(&systemInfo), sizeof(systemInfo)) ||
+                       reinterpret_cast<char*>(&systemInfo), sizeof(systemInfo),
+                       &m_permissionDenied) ||
         !::readFromRAM(m_PID, firstAddress, DOLPHIN_OS_GLOBALS_OFFSET,
                        reinterpret_cast<char*>(&dolphinOSGlobals), sizeof(dolphinOSGlobals)) ||
         !::readFromRAM(m_PID, firstAddress, WII_SPECIFIC_INFO_OFFSET,

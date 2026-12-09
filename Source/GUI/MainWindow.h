@@ -28,6 +28,8 @@ public:
   MainWindow& operator=(const MainWindow&) = delete;
   MainWindow& operator=(MainWindow&&) = delete;
 
+  bool isRestartRequested() const;
+
   void closeEvent(QCloseEvent* event) override;
   void addWatchRequested(u32 address, Common::MemType type, size_t length, bool isUnsigned,
                          Common::MemBase base, bool isBranchAbsolute);
@@ -68,6 +70,8 @@ private:
   void makeMemViewer();
   void updateStatusBar();
   void makeStructEditor();
+  void showPermissionHelp();
+  void restart();
 
   QSplitter* m_splitter{};
 
@@ -79,6 +83,8 @@ private:
 
   QTimer m_autoHookTimer;
   int m_partialHookRehookAttempts{0};
+  bool m_permissionHelpShown{false};
+  bool m_restartRequested{false};
 
   QMenu* m_menuFile{};
   QMenu* m_menuEdit{};
