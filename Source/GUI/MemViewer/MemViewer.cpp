@@ -155,6 +155,15 @@ void MemViewer::memoryValidityChanged(const bool valid)
     }
     verticalScrollBar()->setRange(
         0, (static_cast<int>(m_memViewEnd - m_memViewStart) / m_numColumns) - m_numRows);
+
+    // e.g. ARAM after restarting with the MMU on; reading it would unhook again
+    if (!DolphinComm::DolphinAccessor::isValidConsoleAddress(m_currentFirstAddress) ||
+        !DolphinComm::DolphinAccessor::isValidConsoleAddress(m_currentFirstAddress + m_numCells -
+                                                             1))
+    {
+      changeMemoryRegion(MemoryRegion::MEM1);
+      jumpToAddress(Common::MEM1_START);
+    }
   }
   viewport()->update();
 }
