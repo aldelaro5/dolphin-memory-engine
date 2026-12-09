@@ -95,12 +95,16 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, const QMode
     if (child->isGroup() && !child->isExpanded())
       continue;
 
-    QModelIndex theIndex = index(child->getRow(), WATCH_COL_VALUE, parent);
-    readSucess = updateNodeValueRecursive(child, theIndex, readSucess);
+    // rowCount() is 0 for parents outside column 0.
+    const QModelIndex childIndex = index(child->getRow(), 0, parent);
+    readSucess = updateNodeValueRecursive(child, childIndex, readSucess);
     if (!readSucess)
       return false;
     if (!GUICommon::g_valueEditing && !child->isGroup())
-      emit dataChanged(theIndex, theIndex);
+    {
+      const QModelIndex valueIndex = childIndex.siblingAtColumn(WATCH_COL_VALUE);
+      emit dataChanged(valueIndex, valueIndex);
+    }
   }
 
   MemWatchEntry* entry = node->getEntry();
