@@ -238,10 +238,11 @@ void MemWatchModel::addEntry(MemWatchEntry* const entry, const QModelIndex& refe
 void MemWatchModel::editEntry(MemWatchEntry* entry, const QModelIndex& index)
 {
   MemWatchTreeNode* node = static_cast<MemWatchTreeNode*>(index.internalPointer());
-  MemWatchEntry* oldEntry = node->getEntry();
+  // setEntry() deletes the old entry
+  const bool oldIsContainer{GUICommon::isContainerType(node->getEntry()->getType())};
 
   // Check if entry has children to delete, create tree of expansion, delete all nodes
-  if (GUICommon::isContainerType(oldEntry->getType()))
+  if (oldIsContainer)
   {
     collapseContainerNode(node);
   }
@@ -251,7 +252,7 @@ void MemWatchModel::editEntry(MemWatchEntry* entry, const QModelIndex& index)
 
   if (GUICommon::isContainerType(entry->getType()))
   {
-    if (!GUICommon::isContainerType(oldEntry->getType()))
+    if (!oldIsContainer)
     {
       if (entry->getType() == Common::MemType::type_struct)
         setupStructNode(node);
@@ -263,7 +264,7 @@ void MemWatchModel::editEntry(MemWatchEntry* entry, const QModelIndex& index)
       expandContainerNode(node);
     }
   }
-  else if (GUICommon::isContainerType(oldEntry->getType()))
+  else if (oldIsContainer)
   {
     for (MemWatchTreeNode* child : node->getChildren())
       deleteNode(getIndexFromTreeNode(child));

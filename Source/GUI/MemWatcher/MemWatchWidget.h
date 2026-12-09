@@ -26,6 +26,7 @@ public:
   void onMemWatchContextMenuRequested(const QPoint& pos);
   void onSetFormula(MemWatchEntry* entry);
   void onSplitIntoBits(const QModelIndex& index);
+  void onOffsetSelection();
   void onDataEdited(const QModelIndex& index, const QVariant& value, int role);
   void onValueWriteError(const QModelIndex& index, Common::MemOperationReturnCode writeReturn);
   void onWatchDoubleClicked(const QModelIndex& index);

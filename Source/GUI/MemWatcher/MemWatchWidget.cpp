@@ -29,6 +29,7 @@
 #include "Dialogs/DlgAddWatchEntry.h"
 #include "Dialogs/DlgChangeType.h"
 #include "Dialogs/DlgImportCTFile.h"
+#include "Dialogs/DlgOffsetWatches.h"
 
 MemWatchWidget::MemWatchWidget(QWidget* parent) : QWidget(parent)
 {
@@ -319,6 +320,9 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
       QAction* const groupAction{new QAction(tr("&Group"), this)};
       connect(groupAction, &QAction::triggered, this, &MemWatchWidget::groupCurrentSelection);
       contextMenu->addAction(groupAction);
+      QAction* const offsetAction{new QAction(tr("&Offset Addresses..."), this)};
+      connect(offsetAction, &QAction::triggered, this, &MemWatchWidget::onOffsetSelection);
+      contextMenu->addAction(offsetAction);
       contextMenu->addSeparator();
     }
   }
@@ -555,6 +559,127 @@ void MemWatchWidget::onWatchDoubleClicked(const QModelIndex& index)
         m_watchModel->setContainerCount(node, newCount);
     }
   }
+}
+
+namespace
+{
+// Skips the generated children of containers
+template <typename Function>
+void forEachEditableNode(MemWatchTreeNode* const node, const Function& function)
+{
+  function(node);
+  if (node->isGroup())
+  {
+    for (MemWatchTreeNode* const child : node->getChildren())
+      forEachEditableNode(child, function);
+  }
+}
+
+MemWatchTreeNode* copyNode(const MemWatchTreeNode* const node)
+{
+  if (!node->isGroup())
+    return new MemWatchTreeNode(new MemWatchEntry(node->getEntry()));
+  MemWatchTreeNode* const copy{new MemWatchTreeNode(nullptr, nullptr, true, node->getGroupName())};
+  copy->setExpanded(node->isExpanded());
+  for (const MemWatchTreeNode* const child : node->getChildren())
+    copy->appendChild(copyNode(child));
+  return copy;
+}
+}  // namespace
+
+void MemWatchWidget::onOffsetSelection()
+{
+  const QModelIndexList selection{simplifySelection()};
+  if (selection.isEmpty())
+    return;
+
+  DlgOffsetWatches dlg(this);
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  const s64 offset{dlg.getOffset()};
+  const QString findText{dlg.getFindText()};
+  const QString replaceText{dlg.getReplaceText()};
+  const auto replaceLabel = [&findText, &replaceText](QString label) {
+    if (!findText.isEmpty())
+      label.replace(findText, replaceText);
+    return label;
+  };
+
+  bool allAddressesValid{true};
+  const auto checkAddress = [offset, &allAddressesValid](const MemWatchEntry* const entry) {
+    const s64 address{static_cast<s64>(entry->getConsoleAddress()) + offset};
+    if (address < 0 || address > 0xFFFFFFFFLL)
+      allAddressesValid = false;
+  };
+  for (const QModelIndex& index : selection)
+  {
+    forEachEditableNode(MemWatchModel::getTreeNodeFromIndex(index),
+                        [&checkAddress](const MemWatchTreeNode* const node) {
+                          if (node->isGroup())
+                            return;
+                          checkAddress(node->getEntry());
+                          if (node->getEntry()->getCountEntry() != nullptr)
+                            checkAddress(node->getEntry()->getCountEntry());
+                        });
+  }
+  if (!allAddressesValid)
+  {
+    QMessageBox::critical(
+        this, tr("Invalid offset"),
+        tr("Applying this offset would move an address out of the 32-bit range."));
+    return;
+  }
+
+  const auto shiftAddress = [offset](MemWatchEntry* const entry) {
+    entry->setConsoleAddress(
+        static_cast<u32>(static_cast<s64>(entry->getConsoleAddress()) + offset));
+  };
+  const auto applyToEntry = [&shiftAddress, &replaceLabel](MemWatchEntry* const entry) {
+    shiftAddress(entry);
+    if (entry->getCountEntry() != nullptr)
+      shiftAddress(entry->getCountEntry());
+    entry->setLabel(replaceLabel(entry->getLabel()));
+  };
+
+  if (dlg.applyToCopies())
+  {
+    for (const QModelIndex& index : selection)
+    {
+      MemWatchTreeNode* const copy{copyNode(MemWatchModel::getTreeNodeFromIndex(index))};
+      forEachEditableNode(copy, [&applyToEntry, &replaceLabel](MemWatchTreeNode* const node) {
+        if (node->isGroup())
+          node->setGroupName(replaceLabel(node->getGroupName()));
+        else
+          applyToEntry(node->getEntry());
+      });
+      m_watchModel->addNodes({copy}, index.parent());
+      if (copy->isGroup())
+        m_watchModel->setupContainersRecursive(copy);
+    }
+  }
+  else
+  {
+    for (const QModelIndex& index : selection)
+    {
+      // editEntry() can rebuild container children
+      std::vector<MemWatchTreeNode*> nodes;
+      forEachEditableNode(MemWatchModel::getTreeNodeFromIndex(index),
+                          [&nodes](MemWatchTreeNode* const node) { nodes.push_back(node); });
+      for (MemWatchTreeNode* const node : nodes)
+      {
+        const QModelIndex nodeIndex{m_watchModel->getIndexFromTreeNode(node)};
+        if (node->isGroup())
+        {
+          m_watchModel->editData(nodeIndex, replaceLabel(node->getGroupName()), Qt::EditRole);
+          continue;
+        }
+        MemWatchEntry* const entry{new MemWatchEntry(node->getEntry())};
+        applyToEntry(entry);
+        m_watchModel->editEntry(entry, nodeIndex);
+      }
+    }
+  }
+  m_hasUnsavedChanges = true;
 }
 
 void MemWatchWidget::onSplitIntoBits(const QModelIndex& index)
