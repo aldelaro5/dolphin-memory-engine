@@ -50,6 +50,7 @@ MemViewer::~MemViewer()
 
 void MemViewer::initialise()
 {
+  m_highlightPointers = SConfig::getInstance().getViewerHighlightPointers();
   updateFontSize();
   m_curosrRect = new QRect();
   m_updatedRawMemoryData = new char[m_numCells];
@@ -327,6 +328,15 @@ void MemViewer::mousePressEvent(QMouseEvent* event)
   if (!bytePos.isInViewer)
     return;
 
+  if (event->modifiers() & Qt::ControlModifier)
+  {
+    if (const std::optional<u32> pointer{getPointerAtIndex(bytePos.y * m_numColumns + bytePos.x)})
+    {
+      jumpToAddress(*pointer);
+      return;
+    }
+  }
+
   const bool wasEditingHex = m_editingHex;
 
   // Toggle carrot-index when the same byte is clicked twice from the hex table
@@ -451,6 +461,15 @@ void MemViewer::contextMenuEvent(QContextMenuEvent* event)
       contextMenu->addAction(addBytesArrayAction);
     }
 
+    if (const std::optional<u32> pointer{getPointerAtIndex(indexMouse)})
+    {
+      QAction* followPointerAction =
+          new QAction(tr("&Follow pointer to %1").arg(*pointer, 8, 16, QChar('0')).toUpper());
+      connect(followPointerAction, &QAction::triggered, this,
+              [this, address = *pointer]() { jumpToAddress(address); });
+      contextMenu->addAction(followPointerAction);
+    }
+
     QAction* addSingleWatchAction = new QAction(tr("&Add a watch to this address..."));
     connect(addSingleWatchAction, &QAction::triggered, this,
             [this, indexMouse]() { addByteIndexAsWatch(indexMouse); });
@@ -563,6 +582,18 @@ void MemViewer::contextMenuEvent(QContextMenuEvent* event)
     visualizeSubMenu->addAction(visualize_relative);
     if (!m_absoluteBranch)
       visualize_relative->setDisabled(true);
+
+    contextMenu->addSeparator();
+    QAction* highlightPointersAction = new QAction(tr("&Highlight valid pointers"));
+    highlightPointersAction->setCheckable(true);
+    highlightPointersAction->setChecked(m_highlightPointers);
+    highlightPointersAction->setToolTip(tr("Ctrl+click a highlighted pointer to follow it"));
+    connect(highlightPointersAction, &QAction::toggled, this, [this](const bool checked) {
+      m_highlightPointers = checked;
+      SConfig::getInstance().setViewerHighlightPointers(checked);
+      viewport()->update();
+    });
+    contextMenu->addAction(highlightPointersAction);
 
     contextMenu->popup(viewport()->mapToGlobal(event->pos()));
   }
@@ -1449,11 +1480,36 @@ void MemViewer::determineMemoryTextRenderProperties(const int rowIndex, const in
   {
     bgColor = watchedColor;
   }
+  else if (m_highlightPointers && getPointerAtIndex(currentIndex).has_value())
+  {
+    static const QColor s_pointerColor{QColor(0, 200, 100, 60)};
+    bgColor = s_pointerColor;
+  }
 }
 
 QColor MemViewer::getWatchedCellColor()
 {
   return {0, 150, 255, 80};
+}
+
+std::optional<u32> MemViewer::getPointerAtIndex(const int index) const
+{
+  if (!m_validMemory || index < 0 || index >= m_numCells)
+    return std::nullopt;
+
+  const u32 wordAddress{(m_currentFirstAddress + static_cast<u32>(index)) & ~3u};
+  if (wordAddress < m_currentFirstAddress)
+    return std::nullopt;
+  const u32 wordIndex{wordAddress - m_currentFirstAddress};
+  if (wordIndex + sizeof(u32) > static_cast<u32>(m_numCells))
+    return std::nullopt;
+
+  u32 value{};
+  std::memcpy(&value, &m_updatedRawMemoryData[wordIndex], sizeof(u32));
+  value = Common::bSwap32(value);
+  if (!DolphinComm::DolphinAccessor::isValidConsoleAddress(value))
+    return std::nullopt;
+  return value;
 }
 
 std::string MemViewer::memToStrFormatted(const int rowIndex, const int columnIndex) const
