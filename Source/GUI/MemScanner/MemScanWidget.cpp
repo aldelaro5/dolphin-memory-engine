@@ -359,6 +359,11 @@ void MemScanWidget::onScanMemTypeChanged()
   }
 
   updateTypeAdditionalOptions();
+
+  m_txbSearchTerm1->setToolTip(
+      newType == Common::MemType::type_byteArray ?
+          tr("Use ? as a wildcard digit, e.g. 9989????????????5996 or 9? (low nibble only)") :
+          QString());
 }
 
 void MemScanWidget::onFirstScan()
