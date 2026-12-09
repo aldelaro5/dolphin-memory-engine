@@ -108,6 +108,11 @@ DolphinAccessor::DolphinStatus DolphinAccessor::getStatus()
   return m_status;
 }
 
+bool DolphinAccessor::isHookAlive()
+{
+  return !m_instance || m_instance->isHookAlive();
+}
+
 bool DolphinAccessor::readFromRAM(const u32 offset, char* buffer, const size_t size,
                                   const bool withBSwap)
 {

@@ -88,6 +88,33 @@ bool parseConsoleHeader(const char* const header, ConsoleInfo& console)
 namespace DolphinComm
 {
 
+WindowsDolphinProcess::~WindowsDolphinProcess()
+{
+  releaseSharedView();
+  if (m_hDolphin)
+    CloseHandle(m_hDolphin);
+}
+
+void WindowsDolphinProcess::reset()
+{
+  IDolphinProcess::reset();
+  releaseSharedView();
+  if (m_hDolphin)
+    CloseHandle(m_hDolphin);
+  m_hDolphin = nullptr;
+}
+
+void WindowsDolphinProcess::releaseSharedView()
+{
+  if (m_sharedView)
+    UnmapViewOfFile(m_sharedView);
+  m_sharedView = nullptr;
+  m_sectionName.clear();
+  m_localMEM1 = {};
+  m_localARAM = {};
+  m_localMEM2 = {};
+}
+
 bool WindowsDolphinProcess::findPID()
 {
   PROCESSENTRY32 entry;
@@ -148,27 +175,58 @@ bool WindowsDolphinProcess::obtainEmuRAMInformations()
 
 bool WindowsDolphinProcess::obtainEmuRAMInformationsFromSharedMemory()
 {
-  // Kept open, the section would outlive emulation and be reused by Dolphin's next boot.
+  // Only the view is kept. Holding the handle would keep the name alive after emulation stops,
+  // and Dolphin's next boot would reuse the old section even if it needs a different size.
   const std::string name{"dolphin-emu." + std::to_string(m_PID)};
-  const HANDLE mapping{OpenFileMappingA(FILE_MAP_READ, FALSE, name.c_str())};
+  DWORD access{FILE_MAP_READ | FILE_MAP_WRITE};
+  HANDLE mapping{OpenFileMappingA(access, FALSE, name.c_str())};
+  if (!mapping)
+  {
+    access = FILE_MAP_READ;
+    mapping = OpenFileMappingA(access, FALSE, name.c_str());
+  }
   if (!mapping)
     return false;
 
-  void* const view{MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0)};
+  void* const view{MapViewOfFile(mapping, access, 0, 0, 0)};
   CloseHandle(mapping);
   if (!view)
     return false;
 
   MEMORY_BASIC_INFORMATION info{};
   const bool found{VirtualQuery(view, &info, sizeof(info)) == sizeof(info) &&
-                   locateSharedMemoryViews(static_cast<const char*>(view), info.RegionSize)};
+                   locateSharedMemoryViews(static_cast<char*>(view), info.RegionSize)};
 
-  UnmapViewOfFile(view);
+  // A read-only view is only good for locating; reads and writes then go through the process.
+  if (found && (access & FILE_MAP_WRITE))
+  {
+    m_sharedView = view;
+    m_sectionName = name;
+  }
+  else
+  {
+    UnmapViewOfFile(view);
+    m_localMEM1 = {};
+    m_localARAM = {};
+    m_localMEM2 = {};
+  }
   return found;
 }
 
-bool WindowsDolphinProcess::locateSharedMemoryViews(const char* const section,
-                                                    const u64 sectionSize)
+bool WindowsDolphinProcess::isHookAlive() const
+{
+  if (!m_sharedView)
+    return true;
+
+  // The name goes away once Dolphin closes its handle at the end of emulation.
+  const HANDLE mapping{OpenFileMappingA(FILE_MAP_READ, FALSE, m_sectionName.c_str())};
+  if (!mapping)
+    return false;
+  CloseHandle(mapping);
+  return true;
+}
+
+bool WindowsDolphinProcess::locateSharedMemoryViews(char* const section, const u64 sectionSize)
 {
   if (sectionSize < CONSOLE_HEADER_SIZE)
     return false;
@@ -219,16 +277,19 @@ bool WindowsDolphinProcess::locateSharedMemoryViews(const char* const section,
   }
 
   m_emuRAMAddressStart = mem1Address;
+  m_localMEM1 = {section, mem1RegionSize};
   m_MEM1Size = console.mem1Size;
   m_ARAMSize = console.aramSize;
   if (aramAddress)
   {
     m_emuARAMAdressStart = aramAddress;
+    m_localARAM = {section + mem2Offset, FAKE_VMEM_SIZE};
     m_ARAMAccessible = true;
   }
   if (mem2Address)
   {
     m_MEM2AddressStart = mem2Address;
+    m_localMEM2 = {section + mem2Offset, mem2RegionSize};
     m_MEM2Present = true;
     m_MEM2Size = console.mem2Size && console.mem2Size <= mem2RegionSize ?
                      console.mem2Size :
@@ -357,128 +418,130 @@ bool WindowsDolphinProcess::obtainEmuRAMInformationsByScanning()
   return m_emuRAMAddressStart != 0;
 }
 
-bool WindowsDolphinProcess::readFromRAM(const u32 offset, char* buffer, const size_t size,
-                                        const bool withBSwap)
+namespace
 {
-  u64 RAMAddress = 0;
+void swapBytes(char* const buffer, const size_t size)
+{
+  switch (size)
+  {
+  case 2:
+  {
+    u16 halfword = 0;
+    std::memcpy(&halfword, buffer, sizeof(u16));
+    halfword = Common::bSwap16(halfword);
+    std::memcpy(buffer, &halfword, sizeof(u16));
+    break;
+  }
+  case 4:
+  {
+    u32 word = 0;
+    std::memcpy(&word, buffer, sizeof(u32));
+    word = Common::bSwap32(word);
+    std::memcpy(buffer, &word, sizeof(u32));
+    break;
+  }
+  case 8:
+  {
+    u64 doubleword = 0;
+    std::memcpy(&doubleword, buffer, sizeof(u64));
+    doubleword = Common::bSwap64(doubleword);
+    std::memcpy(buffer, &doubleword, sizeof(u64));
+    break;
+  }
+  default:
+    break;
+  }
+}
+}  // namespace
+
+u64 WindowsDolphinProcess::remoteAddress(const u32 offset) const
+{
   if (m_ARAMAccessible)
   {
     if (offset >= Common::ARAM_FAKESIZE)
-      RAMAddress = m_emuRAMAddressStart + offset - Common::ARAM_FAKESIZE;
+      return m_emuRAMAddressStart + offset - Common::ARAM_FAKESIZE;
+    return m_emuARAMAdressStart + offset;
+  }
+  if (offset >= (Common::MEM2_START - Common::MEM1_START))
+    return m_MEM2AddressStart + offset - (Common::MEM2_START - Common::MEM1_START);
+  return m_emuRAMAddressStart + offset;
+}
+
+char* WindowsDolphinProcess::localPointer(const u32 offset, const size_t size) const
+{
+  if (!m_sharedView)
+    return nullptr;
+
+  LocalRegion region{};
+  u64 regionOffset{};
+  if (m_ARAMAccessible)
+  {
+    if (offset >= Common::ARAM_FAKESIZE)
+    {
+      region = m_localMEM1;
+      regionOffset = offset - Common::ARAM_FAKESIZE;
+    }
     else
-      RAMAddress = m_emuARAMAdressStart + offset;
+    {
+      region = m_localARAM;
+      regionOffset = offset;
+    }
   }
   else if (offset >= (Common::MEM2_START - Common::MEM1_START))
   {
-    RAMAddress = m_MEM2AddressStart + offset - (Common::MEM2_START - Common::MEM1_START);
+    region = m_localMEM2;
+    regionOffset = offset - (Common::MEM2_START - Common::MEM1_START);
   }
   else
   {
-    RAMAddress = m_emuRAMAddressStart + offset;
+    region = m_localMEM1;
+    regionOffset = offset;
   }
 
-  SIZE_T nread = 0;
-  const bool bResult{static_cast<bool>(
-      ReadProcessMemory(m_hDolphin, reinterpret_cast<void*>(RAMAddress), buffer, size, &nread))};
-  if (bResult && nread == size)
+  if (!region.base || regionOffset > region.size || size > region.size - regionOffset)
+    return nullptr;
+  return region.base + regionOffset;
+}
+
+bool WindowsDolphinProcess::readFromRAM(const u32 offset, char* buffer, const size_t size,
+                                        const bool withBSwap)
+{
+  if (const char* const local{localPointer(offset, size)})
   {
-    if (withBSwap)
-    {
-      switch (size)
-      {
-      case 2:
-      {
-        u16 halfword = 0;
-        std::memcpy(&halfword, buffer, sizeof(u16));
-        halfword = Common::bSwap16(halfword);
-        std::memcpy(buffer, &halfword, sizeof(u16));
-        break;
-      }
-      case 4:
-      {
-        u32 word = 0;
-        std::memcpy(&word, buffer, sizeof(u32));
-        word = Common::bSwap32(word);
-        std::memcpy(buffer, &word, sizeof(u32));
-        break;
-      }
-      case 8:
-      {
-        u64 doubleword = 0;
-        std::memcpy(&doubleword, buffer, sizeof(u64));
-        doubleword = Common::bSwap64(doubleword);
-        std::memcpy(buffer, &doubleword, sizeof(u64));
-        break;
-      }
-      default:
-        break;
-      }
-    }
-    return true;
+    std::memcpy(buffer, local, size);
   }
-  return false;
+  else
+  {
+    SIZE_T nread = 0;
+    if (!ReadProcessMemory(m_hDolphin, reinterpret_cast<void*>(remoteAddress(offset)), buffer, size,
+                           &nread) ||
+        nread != size)
+      return false;
+  }
+
+  if (withBSwap)
+    swapBytes(buffer, size);
+  return true;
 }
 
 bool WindowsDolphinProcess::writeToRAM(const u32 offset, const char* buffer, const size_t size,
                                        const bool withBSwap)
 {
-  u64 RAMAddress = 0;
-  if (m_ARAMAccessible)
-  {
-    if (offset >= Common::ARAM_FAKESIZE)
-      RAMAddress = m_emuRAMAddressStart + offset - Common::ARAM_FAKESIZE;
-    else
-      RAMAddress = m_emuARAMAdressStart + offset;
-  }
-  else if (offset >= (Common::MEM2_START - Common::MEM1_START))
-  {
-    RAMAddress = m_MEM2AddressStart + offset - (Common::MEM2_START - Common::MEM1_START);
-  }
-  else
-  {
-    RAMAddress = m_emuRAMAddressStart + offset;
-  }
-
-  SIZE_T nread = 0;
-  char* bufferCopy = new char[size];
-  std::memcpy(bufferCopy, buffer, size);
+  std::vector<char> bufferCopy(buffer, buffer + size);
   if (withBSwap)
+    swapBytes(bufferCopy.data(), size);
+
+  if (char* const local{localPointer(offset, size)})
   {
-    switch (size)
-    {
-    case 2:
-    {
-      u16 halfword = 0;
-      std::memcpy(&halfword, bufferCopy, sizeof(u16));
-      halfword = Common::bSwap16(halfword);
-      std::memcpy(bufferCopy, &halfword, sizeof(u16));
-      break;
-    }
-    case 4:
-    {
-      u32 word = 0;
-      std::memcpy(&word, bufferCopy, sizeof(u32));
-      word = Common::bSwap32(word);
-      std::memcpy(bufferCopy, &word, sizeof(u32));
-      break;
-    }
-    case 8:
-    {
-      u64 doubleword = 0;
-      std::memcpy(&doubleword, bufferCopy, sizeof(u64));
-      doubleword = Common::bSwap64(doubleword);
-      std::memcpy(bufferCopy, &doubleword, sizeof(u64));
-      break;
-    }
-    default:
-      break;
-    }
+    std::memcpy(local, bufferCopy.data(), size);
+    return true;
   }
 
-  const bool bResult{static_cast<bool>(WriteProcessMemory(
-      m_hDolphin, reinterpret_cast<void*>(RAMAddress), bufferCopy, size, &nread))};
-  delete[] bufferCopy;
-  return (bResult && nread == size);
+  SIZE_T nwritten = 0;
+  const bool bResult{static_cast<bool>(
+      WriteProcessMemory(m_hDolphin, reinterpret_cast<void*>(remoteAddress(offset)),
+                         bufferCopy.data(), size, &nwritten))};
+  return bResult && nwritten == size;
 }
 }  // namespace DolphinComm
 #endif

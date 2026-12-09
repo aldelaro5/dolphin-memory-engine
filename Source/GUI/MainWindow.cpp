@@ -98,6 +98,10 @@ MainWindow::MainWindow()
   m_autoHookTimer.setInterval(1000);
   connect(&m_autoHookTimer, &QTimer::timeout, this, &MainWindow::onHookIfNotHooked);
 
+  // Short enough that Dolphin can't stop and boot again between two checks.
+  m_hookAliveTimer.setInterval(10);
+  connect(&m_hookAliveTimer, &QTimer::timeout, this, &MainWindow::onCheckHookAlive);
+
   if (SConfig::getInstance().getMainWindowGeometry().size())
     restoreGeometry(SConfig::getInstance().getMainWindowGeometry());
   if (SConfig::getInstance().getMainWindowState().size())
@@ -445,7 +449,18 @@ void MainWindow::onHookAttempt()
     m_watcher->getFreezeTimer()->start(SConfig::getInstance().getFreezeTimerMs());
     m_viewer->getUpdateTimer()->start(SConfig::getInstance().getViewerUpdateTimerMs());
     m_viewer->hookStatusChanged(true);
+    m_hookAliveTimer.start();
     updateMem2Status();
+  }
+}
+
+void MainWindow::onCheckHookAlive()
+{
+  if (DolphinComm::DolphinAccessor::getStatus() ==
+          DolphinComm::DolphinAccessor::DolphinStatus::hooked &&
+      !DolphinComm::DolphinAccessor::isHookAlive())
+  {
+    onUnhook();
   }
 }
 
@@ -537,6 +552,7 @@ bool MainWindow::isRestartRequested() const
 
 void MainWindow::onUnhook()
 {
+  m_hookAliveTimer.stop();
   m_scanner->getUpdateTimer()->stop();
   m_watcher->getUpdateTimer()->stop();
   m_watcher->getFreezeTimer()->stop();

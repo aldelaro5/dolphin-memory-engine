@@ -30,6 +30,7 @@ public:
   static int getPID();
   static u64 getEmuRAMAddressStart();
   static DolphinStatus getStatus();
+  static bool isHookAlive();
   static bool isARAMAccessible();
   static u64 getARAMAddressStart();
   static bool isMEM2Present();

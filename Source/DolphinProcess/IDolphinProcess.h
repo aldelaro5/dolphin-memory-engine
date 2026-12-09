@@ -14,7 +14,7 @@ public:
   IDolphinProcess() = default;
   virtual ~IDolphinProcess() = default;
 
-  void reset()
+  virtual void reset()
   {
     m_PID = -1;
     m_emuRAMAddressStart = 0;
@@ -37,6 +37,8 @@ public:
   virtual bool obtainEmuRAMInformations() = 0;
   virtual bool readFromRAM(u32 offset, char* buffer, size_t size, bool withBSwap) = 0;
   virtual bool writeToRAM(u32 offset, const char* buffer, size_t size, bool withBSwap) = 0;
+  // For backends whose reads keep succeeding after emulation stops.
+  virtual bool isHookAlive() const { return true; }
 
   int getPID() const { return m_PID; };
   u64 getEmuRAMAddressStart() const { return m_emuRAMAddressStart; };
