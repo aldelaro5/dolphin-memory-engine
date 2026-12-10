@@ -16,6 +16,11 @@
 #include "../Common/ExpressionEvaluator.h"
 #include "../DolphinProcess/DolphinAccessor.h"
 
+namespace
+{
+int s_lockedCount{0};
+}
+
 MemWatchEntry::MemWatchEntry(QString label, const u32 consoleAddress, const Common::MemType type,
                              const Common::MemBase base, const bool isUnsigned, const size_t length,
                              const bool isBoundToPointer, const bool absoluteBranch)
@@ -60,6 +65,8 @@ MemWatchEntry::MemWatchEntry(MemWatchEntry* entry)
 
 MemWatchEntry::~MemWatchEntry()
 {
+  if (m_lock)
+    --s_lockedCount;
   delete[] m_memory;
   delete[] m_freezeMemory;
   delete m_containerEntry;
@@ -89,6 +96,11 @@ u32 MemWatchEntry::getConsoleAddress() const
 bool MemWatchEntry::isLocked() const
 {
   return m_lock;
+}
+
+bool MemWatchEntry::anyLocked()
+{
+  return s_lockedCount > 0;
 }
 
 bool MemWatchEntry::isBoundToPointer() const
@@ -163,6 +175,8 @@ void MemWatchEntry::setBase(const Common::MemBase base)
 
 void MemWatchEntry::setLock(const bool doLock)
 {
+  if (doLock != m_lock)
+    s_lockedCount += doLock ? 1 : -1;
   m_lock = doLock;
   if (m_lock)
   {

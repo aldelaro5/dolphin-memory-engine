@@ -30,6 +30,7 @@ public:
   Common::MemType getType() const;
   u32 getConsoleAddress() const;
   bool isLocked() const;
+  static bool anyLocked();
   bool isBoundToPointer() const;
   Common::MemBase getBase() const;
   size_t getLength() const;

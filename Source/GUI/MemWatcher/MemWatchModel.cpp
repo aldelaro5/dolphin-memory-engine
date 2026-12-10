@@ -62,7 +62,7 @@ void MemWatchModel::onUpdateTimer()
 
 void MemWatchModel::onFreezeTimer()
 {
-  if (!freezeNodeValueRecursive(m_rootNode))
+  if (MemWatchEntry::anyLocked() && !freezeNodeValueRecursive(m_rootNode))
     emit writeFailed(QModelIndex(), Common::MemOperationReturnCode::operationFailed);
 }
 
