@@ -93,6 +93,9 @@ void MemViewerWidget::makeLayouts()
 
 void MemViewerWidget::updateSelectionInfo()
 {
+  if (!isVisible())
+    return;
+
   const auto [address, length] = m_memViewer->getSelection();
 
   const QString addressStr{QString("%1").arg(address, 8, 16, QChar('0')).toUpper()};

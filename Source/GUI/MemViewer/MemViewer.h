@@ -58,6 +58,7 @@ signals:
 
 protected:
   void resizeEvent(QResizeEvent* event) override;
+  void showEvent(QShowEvent* event) override;
 
 private:
   enum class SelectionType
