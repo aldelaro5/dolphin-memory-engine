@@ -185,7 +185,9 @@ void MemViewer::updateMemoryData()
         m_updatedRawMemoryData, m_numCells, false);
   if (!m_validMemory)
     emit memErrorOccured();
-  updateWatchedCells();
+  // The read above still runs while hidden since a failure is what unhooks
+  if (isVisible())
+    updateWatchedCells();
 }
 
 void MemViewer::updateWatchedCells()
@@ -203,6 +205,12 @@ void MemViewer::updateWatchedCells()
     for (u64 address = start; address < end; ++address)
       m_watchedCells[static_cast<size_t>(address - viewStart)] = true;
   }
+}
+
+void MemViewer::showEvent(QShowEvent* event)
+{
+  QAbstractScrollArea::showEvent(event);
+  updateWatchedCells();
 }
 
 void MemViewer::setWatchModel(const MemWatchModel* const watchModel)

@@ -449,6 +449,8 @@ void MainWindow::onHookAttempt()
     m_watcher->getFreezeTimer()->start(SConfig::getInstance().getFreezeTimerMs());
     m_viewer->getUpdateTimer()->start(SConfig::getInstance().getViewerUpdateTimerMs());
     m_viewer->hookStatusChanged(true);
+    // Values are only repainted when they change, so redraw what was shown while unhooked
+    m_watcher->update();
     m_hookAliveTimer.start();
     updateMem2Status();
   }

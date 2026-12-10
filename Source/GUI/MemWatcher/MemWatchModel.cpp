@@ -56,13 +56,15 @@ MemWatchModel::~MemWatchModel()
 
 void MemWatchModel::onUpdateTimer()
 {
+  if (m_visibleNodesProvider)
+    m_visibleNodes = m_visibleNodesProvider();
   if (!updateNodeValueRecursive(m_rootNode))
     emit readFailed();
 }
 
 void MemWatchModel::onFreezeTimer()
 {
-  if (!freezeNodeValueRecursive(m_rootNode))
+  if (MemWatchEntry::anyLocked() && !freezeNodeValueRecursive(m_rootNode))
     emit writeFailed(QModelIndex(), Common::MemOperationReturnCode::operationFailed);
 }
 
@@ -95,18 +97,25 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, bool readSu
   {
     MemWatchTreeNode* const child{children[row]};
     // Don't bother update children that aren't visible
-    if (child->isGroup() && !child->isExpanded())
+    if ((child->isGroup() && !child->isExpanded()) || !isReadByUpdateTimer(child))
       continue;
 
     readSucess = updateNodeValueRecursive(child, readSucess);
     if (!readSucess)
       return false;
-    if (!child->isGroup())
-    {
-      if (firstEntryRow == -1)
-        firstEntryRow = row;
-      lastEntryRow = row;
-    }
+    if (child->isGroup())
+      continue;
+
+    // Containers show "???" depending on their address, which isn't tracked as a value change
+    MemWatchEntry* const childEntry{child->getEntry()};
+    if (!childEntry->hasValueChanged() && !GUICommon::isContainerType(childEntry->getType()))
+      continue;
+
+    if (firstEntryRow == -1)
+      firstEntryRow = row;
+    lastEntryRow = row;
+    if (!GUICommon::g_valueEditing)
+      childEntry->clearValueChanged();
   }
 
   if (firstEntryRow != -1 && !GUICommon::g_valueEditing)
@@ -117,10 +126,24 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, bool readSu
   }
 
   MemWatchEntry* entry = node->getEntry();
-  if (entry != nullptr && entry->getType() != Common::MemType::type_none)
+  if (entry != nullptr && entry->getType() != Common::MemType::type_none &&
+      isReadByUpdateTimer(node))
     if (entry->readMemoryFromRAM() == Common::MemOperationReturnCode::operationFailed)
       return false;
   return true;
+}
+
+bool MemWatchModel::isReadByUpdateTimer(const MemWatchTreeNode* const node) const
+{
+  if (!m_visibleNodesProvider || m_visibleNodes.contains(node) || node->isGroup())
+    return true;
+  return GUICommon::isContainerType(node->getEntry()->getType());
+}
+
+void MemWatchModel::setVisibleNodesProvider(VisibleNodesProvider provider)
+{
+  m_visibleNodesProvider = std::move(provider);
+  m_visibleNodes.clear();
 }
 
 bool MemWatchModel::freezeNodeValueRecursive(MemWatchTreeNode* node, bool writeSucess)
@@ -459,6 +482,10 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
       {
         if (!GUICommon::isContainerType(entry->getType()))
         {
+          // Scrolled into view since the last update
+          if (!isReadByUpdateTimer(item) && DolphinComm::DolphinAccessor::getStatus() ==
+                                                DolphinComm::DolphinAccessor::DolphinStatus::hooked)
+            entry->readMemoryFromRAM();
           // Edit the raw value, not the formula result
           if (role == Qt::EditRole)
             return QString::fromStdString(entry->getStringFromMemory());

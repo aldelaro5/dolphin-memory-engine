@@ -98,6 +98,7 @@ void MemWatchWidget::initialiseWidgets()
   connect(m_watchView, &QTreeView::expanded, this, &MemWatchWidget::onExpanded);
   m_watchView->setItemDelegate(m_watchDelegate);
   m_watchView->setModel(m_watchModel);
+  m_watchModel->setVisibleNodesProvider([this] { return getVisibleNodes(); });
 
   const int charWidth{m_watchView->fontMetrics().averageCharWidth()};
   m_watchView->header()->setMinimumSectionSize(charWidth);
@@ -1053,6 +1054,21 @@ void MemWatchWidget::onExpanded(const QModelIndex& index)
 
   if (!node->isGroup() && GUICommon::isContainerType(node->getEntry()->getType()))
     m_watchModel->expandContainerNode(node);
+}
+
+QSet<const MemWatchTreeNode*> MemWatchWidget::getVisibleNodes() const
+{
+  QSet<const MemWatchTreeNode*> nodes;
+  const QRect viewportRect{m_watchView->viewport()->rect()};
+  const QModelIndex last{m_watchView->indexAt(QPoint(0, viewportRect.bottom()))};
+  for (QModelIndex index{m_watchView->indexAt(QPoint(0, 0))}; index.isValid();
+       index = m_watchView->indexBelow(index))
+  {
+    nodes.insert(static_cast<const MemWatchTreeNode*>(index.internalPointer()));
+    if (index.row() == last.row() && index.internalPointer() == last.internalPointer())
+      break;
+  }
+  return nodes;
 }
 
 QTimer* MemWatchWidget::getUpdateTimer() const

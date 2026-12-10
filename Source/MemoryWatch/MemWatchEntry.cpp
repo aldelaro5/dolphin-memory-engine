@@ -16,6 +16,11 @@
 #include "../Common/ExpressionEvaluator.h"
 #include "../DolphinProcess/DolphinAccessor.h"
 
+namespace
+{
+int s_lockedCount{0};
+}
+
 MemWatchEntry::MemWatchEntry(QString label, const u32 consoleAddress, const Common::MemType type,
                              const Common::MemBase base, const bool isUnsigned, const size_t length,
                              const bool isBoundToPointer, const bool absoluteBranch)
@@ -60,6 +65,8 @@ MemWatchEntry::MemWatchEntry(MemWatchEntry* entry)
 
 MemWatchEntry::~MemWatchEntry()
 {
+  if (m_lock)
+    --s_lockedCount;
   delete[] m_memory;
   delete[] m_freezeMemory;
   delete m_containerEntry;
@@ -89,6 +96,11 @@ u32 MemWatchEntry::getConsoleAddress() const
 bool MemWatchEntry::isLocked() const
 {
   return m_lock;
+}
+
+bool MemWatchEntry::anyLocked()
+{
+  return s_lockedCount > 0;
 }
 
 bool MemWatchEntry::isBoundToPointer() const
@@ -163,6 +175,8 @@ void MemWatchEntry::setBase(const Common::MemBase base)
 
 void MemWatchEntry::setLock(const bool doLock)
 {
+  if (doLock != m_lock)
+    s_lockedCount += doLock ? 1 : -1;
   m_lock = doLock;
   if (m_lock)
   {
@@ -478,6 +492,25 @@ std::string MemWatchEntry::getAddressStringForPointerLevel(const int level) cons
 
 Common::MemOperationReturnCode MemWatchEntry::readMemoryFromRAM()
 {
+  const bool wasValidPointer{m_isValidPointer};
+  const Common::MemOperationReturnCode code{resolveAndReadMemory()};
+  if (m_isValidPointer != wasValidPointer)
+    m_valueChanged = true;
+  return code;
+}
+
+bool MemWatchEntry::hasValueChanged() const
+{
+  return m_valueChanged;
+}
+
+void MemWatchEntry::clearValueChanged()
+{
+  m_valueChanged = false;
+}
+
+Common::MemOperationReturnCode MemWatchEntry::resolveAndReadMemory()
+{
   u32 realConsoleAddress = m_consoleAddress;
   if (m_boundToPointer)
   {
@@ -512,12 +545,28 @@ Common::MemOperationReturnCode MemWatchEntry::readMemoryFromRAM()
   if (!DolphinComm::DolphinAccessor::isValidConsoleAddress(realConsoleAddress))
     return Common::MemOperationReturnCode::OK;
 
-  if (DolphinComm::DolphinAccessor::readFromRAM(
+  const size_t size{getSizeForType(m_type, m_length)};
+  std::array<char, 16> smallBuffer{};
+  std::vector<char> largeBuffer;
+  char* buffer{smallBuffer.data()};
+  if (size > smallBuffer.size())
+  {
+    largeBuffer.resize(size);
+    buffer = largeBuffer.data();
+  }
+
+  if (!DolphinComm::DolphinAccessor::readFromRAM(
           Common::dolphinAddrToOffset(realConsoleAddress,
                                       DolphinComm::DolphinAccessor::isARAMAccessible()),
-          m_memory, getSizeForType(m_type, m_length), shouldBeBSwappedForType(m_type)))
-    return Common::MemOperationReturnCode::OK;
-  return Common::MemOperationReturnCode::operationFailed;
+          buffer, size, shouldBeBSwappedForType(m_type)))
+    return Common::MemOperationReturnCode::operationFailed;
+
+  if (std::memcmp(buffer, m_memory, size) != 0)
+  {
+    std::memcpy(m_memory, buffer, size);
+    m_valueChanged = true;
+  }
+  return Common::MemOperationReturnCode::OK;
 }
 
 Common::MemOperationReturnCode MemWatchEntry::writeMemoryToRAM(const char* memory,
