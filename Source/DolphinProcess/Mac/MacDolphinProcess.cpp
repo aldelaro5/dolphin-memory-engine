@@ -98,8 +98,8 @@ bool MacDolphinProcess::obtainEmuRAMInformations()
     if (basInfo.offset)
       continue;
 
-    if (!(regInfo.share_mode == SM_TRUESHARED &&
-          basInfo.max_protection == (VM_PROT_READ | VM_PROT_WRITE)))
+    constexpr vm_prot_t readWrite{VM_PROT_READ | VM_PROT_WRITE};
+    if (!(regInfo.share_mode == SM_TRUESHARED && (basInfo.max_protection & readWrite) == readWrite))
       continue;
 
     vm_size_t nread{};
