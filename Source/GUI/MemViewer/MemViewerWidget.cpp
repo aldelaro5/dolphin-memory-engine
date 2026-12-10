@@ -17,7 +17,7 @@
 
 MemViewerWidget::MemViewerWidget(QWidget* const parent) : QWidget(parent)
 {
-  setWindowTitle("Memory Viewer");
+  setWindowTitle(tr("Memory Viewer"));
   initialiseWidgets();
   makeLayouts();
 
@@ -95,11 +95,9 @@ void MemViewerWidget::updateSelectionInfo()
 {
   const auto [address, length] = m_memViewer->getSelection();
 
-  m_txtSelAddress->setText(QString("%1 (%2 byte%3)")
-                               .arg(address, 8, 16, QChar('0'))
-                               .toUpper()
-                               .arg(length)
-                               .arg(length == 1 ? "" : "s"));
+  const QString addressStr{QString("%1").arg(address, 8, 16, QChar('0')).toUpper()};
+  m_txtSelAddress->setText(length == 1 ? tr("%1 (1 byte)").arg(addressStr) :
+                                         tr("%1 (%2 bytes)").arg(addressStr).arg(length));
 
   constexpr size_t maxHexBytes = 64;
   std::vector<char> bytes(std::min(length, maxHexBytes));

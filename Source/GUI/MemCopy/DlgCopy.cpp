@@ -21,25 +21,25 @@ DlgCopy::DlgCopy(QWidget* parent) : QDialog(parent)
 
   QFormLayout* copySettingsLayout = new QFormLayout();
   m_spnWatcherCopyAddress = new AddressInputWidget();
-  copySettingsLayout->addRow("Base Address", m_spnWatcherCopyAddress);
+  copySettingsLayout->addRow(tr("Base Address"), m_spnWatcherCopyAddress);
 
   m_spnWatcherCopySize = new QLineEdit();
-  copySettingsLayout->addRow("Byte Count", m_spnWatcherCopySize);
+  copySettingsLayout->addRow(tr("Byte Count"), m_spnWatcherCopySize);
   copySettingsLayout->setLabelAlignment(Qt::AlignRight);
   entireCopyLayout->addLayout(copySettingsLayout);
 
   m_cmbViewerBytesSeparator = new QComboBox();
-  m_cmbViewerBytesSeparator->addItem("Byte String", ByteStringFormats::ByteString);
-  m_cmbViewerBytesSeparator->addItem("Byte String (No Spaces)",
+  m_cmbViewerBytesSeparator->addItem(tr("Byte String"), ByteStringFormats::ByteString);
+  m_cmbViewerBytesSeparator->addItem(tr("Byte String (No Spaces)"),
                                      ByteStringFormats::ByteStringNoSpaces);
-  m_cmbViewerBytesSeparator->addItem("Python Byte String", ByteStringFormats::PythonByteString);
-  m_cmbViewerBytesSeparator->addItem("Python List", ByteStringFormats::PythonList);
-  m_cmbViewerBytesSeparator->addItem("C Array", ByteStringFormats::CArray);
-  copySettingsLayout->addRow("Byte Format", m_cmbViewerBytesSeparator);
+  m_cmbViewerBytesSeparator->addItem(tr("Python Byte String"), ByteStringFormats::PythonByteString);
+  m_cmbViewerBytesSeparator->addItem(tr("Python List"), ByteStringFormats::PythonList);
+  m_cmbViewerBytesSeparator->addItem(tr("C Array"), ByteStringFormats::CArray);
+  copySettingsLayout->addRow(tr("Byte Format"), m_cmbViewerBytesSeparator);
 
   m_spnWatcherCopyOutput = new QTextEdit();
   m_spnWatcherCopyOutput->setWordWrapMode(QTextOption::WrapMode::WrapAnywhere);
-  copySettingsLayout->addRow("Output", m_spnWatcherCopyOutput);
+  copySettingsLayout->addRow(tr("Output"), m_spnWatcherCopyOutput);
 
   grbCopySettings->setLayout(entireCopyLayout);
 
@@ -94,11 +94,13 @@ bool DlgCopy::copyMemory()
   if (!hexStringToU32(m_spnWatcherCopyAddress->text().toStdString(), address))
   {
     QString errorMsg = tr("The address you entered is invalid, make sure it is an "
-                          "hexadecimal number between 0x%08X and 0x%08X")
-                           .arg(Common::MEM1_START, static_cast<int>(Common::GetMEM1End()) - 1);
+                          "hexadecimal number between 0x%1 and 0x%2")
+                           .arg(QString::number(Common::MEM1_START, 16).toUpper())
+                           .arg(QString::number(Common::GetMEM1End() - 1, 16).toUpper());
     if (DolphinComm::DolphinAccessor::isMEM2Present())
-      errorMsg.append(tr(" or between 0x%08X and 0x%08X")
-                          .arg(Common::MEM2_START, static_cast<int>(Common::GetMEM2End()) - 1));
+      errorMsg.append(tr(" or between 0x%1 and 0x%2")
+                          .arg(QString::number(Common::MEM2_START, 16).toUpper())
+                          .arg(QString::number(Common::GetMEM2End() - 1, 16).toUpper()));
 
     errorBox = new QMessageBox(QMessageBox::Critical, tr("Invalid address"), errorMsg,
                                QMessageBox::Ok, nullptr);

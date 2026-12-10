@@ -43,7 +43,7 @@ StructEditorWidget::StructEditorWidget(QWidget* const parent) : QWidget(parent)
 {
   m_structRootNode = new StructTreeNode(nullptr, nullptr);
   setAttribute(Qt::WA_AlwaysShowToolTips);
-  setWindowTitle("DME - Struct Editor");
+  setWindowTitle(tr("DME - Struct Editor"));
   initialiseWidgets();
   makeLayouts();
   adjustSize();
@@ -143,35 +143,35 @@ void StructEditorWidget::initialiseWidgets()
   m_btnUnloadStructDetails = new QPushButton(tr("Close"), this);
   connect(m_btnUnloadStructDetails, &QPushButton::clicked, this,
           &StructEditorWidget::onUnloadStruct);
-  m_btnUnloadStructDetails->setToolTip("Close struct.");
+  m_btnUnloadStructDetails->setToolTip(tr("Close struct."));
   m_btnUnloadStructDetails->setDisabled(true);
   m_btnUnloadStructDetails->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
   m_btnSaveStructDetails = new QPushButton(tr("Save"), this);
   connect(m_btnSaveStructDetails, &QPushButton::clicked, this, &StructEditorWidget::onSaveStruct);
-  m_btnSaveStructDetails->setToolTip("Save struct details.");
+  m_btnSaveStructDetails->setToolTip(tr("Save struct details."));
   m_btnSaveStructDetails->setDisabled(true);
   m_btnSaveStructDetails->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
   m_btnAddField = new QPushButton(tr("Add"), this);
-  m_btnAddField->setToolTip("Add field and update struct length.");
+  m_btnAddField->setToolTip(tr("Add field and update struct length."));
   m_btnAddField->setDisabled(true);
   m_btnAddField->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
   QMenu* menu = new QMenu(this);
-  menu->addAction("Field", this, &StructEditorWidget::onAddField);
-  menu->addAction("Padding", this, &StructEditorWidget::onAddPaddingField);
+  menu->addAction(tr("Field"), this, &StructEditorWidget::onAddField);
+  menu->addAction(tr("Padding"), this, &StructEditorWidget::onAddPaddingField);
   m_btnAddField->setMenu(menu);
 
   m_btnDeleteFields = new QPushButton(tr("Delete"), this);
   connect(m_btnDeleteFields, &QPushButton::clicked, this, &StructEditorWidget::onDeleteFields);
-  m_btnDeleteFields->setToolTip("Delete fields and update struct length.");
+  m_btnDeleteFields->setToolTip(tr("Delete fields and update struct length."));
   m_btnDeleteFields->setDisabled(true);
   m_btnDeleteFields->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
   m_btnClearFields = new QPushButton(tr("Clear"), this);
   connect(m_btnClearFields, &QPushButton::clicked, this, &StructEditorWidget::onClearFields);
-  m_btnClearFields->setToolTip("Clear fields and replace with padding.");
+  m_btnClearFields->setToolTip(tr("Clear fields and replace with padding."));
   m_btnClearFields->setDisabled(true);
   m_btnClearFields->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
@@ -223,8 +223,8 @@ void StructEditorWidget::makeLayouts()
   structDetailButtonLayout->setContentsMargins(0, 0, 0, 0);
 
   QFormLayout* structDetails = new QFormLayout;
-  structDetails->addRow("Struct Name:", m_txtStructName);
-  structDetails->addRow("Struct Length:  0x", m_txtStructLength);
+  structDetails->addRow(tr("Struct Name:"), m_txtStructName);
+  structDetails->addRow(tr("Struct Length:  0x"), m_txtStructLength);
 
   QWidget* structEditPanel = new QWidget;
   QVBoxLayout* structEditPanelLayout = new QVBoxLayout;
@@ -316,10 +316,10 @@ void StructEditorWidget::onDetailLengthChanged()
   if (new_length < old_length && m_structDetailModel->willRemoveFields(new_length))
   {
     QString msg =
-        "The new length of this struct is smaller and will remove the following fields:\n" +
-        m_structDetailModel->getRemovedFieldDescriptions(new_length) +
-        "\n\nWould you like to continue?";
-    if (QMessageBox::No == QMessageBox::warning(this, "New Length will remove fields", msg,
+        tr("The new length of this struct is smaller and will remove the following fields:\n%1"
+           "\n\nWould you like to continue?")
+            .arg(m_structDetailModel->getRemovedFieldDescriptions(new_length));
+    if (QMessageBox::No == QMessageBox::warning(this, tr("New Length will remove fields"), msg,
                                                 QMessageBox::Yes, QMessageBox::No))
     {
       m_txtStructLength->setText(QString::number(old_length, 16));
@@ -419,10 +419,10 @@ void StructEditorWidget::onSaveStruct()
 
 void StructEditorWidget::nameChangeFailed(StructTreeNode* node, QString name)
 {
-  QString msg = "There is already a node named " + name + " in the namespace " +
-                node->getParent()->getNameSpace() + ". Reverting name to " + node->getName();
+  QString msg = tr("There is already a node named %1 in the namespace %2. Reverting name to %3")
+                    .arg(name, node->getParent()->getNameSpace(), node->getName());
   m_txtStructName->setText(node->getName());
-  QMessageBox::critical(this, "Name in Use!", msg);
+  QMessageBox::critical(this, tr("Name in Use!"), msg);
   return;
 }
 
@@ -478,9 +478,9 @@ void StructEditorWidget::onModifyStructReference(QString nodeName, QString targe
     onModifyStructReference(nodeName, target, false, _);
     cycle.push_back(QString(" -- ") + cycle.takeLast());
     cycle.push_front(QString(" -> ") + cycle.takeFirst());
-    QString msg = "Cyclic struct reference found:\n\n" + cycle.join("\n |\t|\n |\tV\n |  ") +
-                  "\n\nUnable to set field of " + nodeName + " to " + target;
-    QMessageBox::warning(this, "Struct - Cyclic Reference", msg);
+    QString msg = tr("Cyclic struct reference found:\n\n%1\n\nUnable to set field of %2 to %3")
+                      .arg(cycle.join("\n |\t|\n |\tV\n |  "), nodeName, target);
+    QMessageBox::warning(this, tr("Struct - Cyclic Reference"), msg);
   }
   else if (m_structReferences.contains(target))
   {
@@ -633,8 +633,8 @@ void StructEditorWidget::checkStructDetailSave()
   if (m_structDetailModel->hasStructLoaded() && unsavedStructDetails())
   {
     QMessageBox::StandardButton response = QMessageBox::question(
-        this, "Save Changes?",
-        "You have unsaved changes to the current struct.\nWould you like to save them?");
+        this, tr("Save Changes?"),
+        tr("You have unsaved changes to the current struct.\nWould you like to save them?"));
     if (response == QMessageBox::StandardButton::Yes)
     {
       onSaveStruct();
@@ -881,8 +881,8 @@ void StructEditorWidget::onAddGroup()
   QString textIn;
   while (true)
   {
-    textIn = QInputDialog::getText(this, "Add a struct group",
-                                   "Enter the group name:", QLineEdit::Normal, "", &ok);
+    textIn = QInputDialog::getText(this, tr("Add a struct group"), tr("Enter the group name:"),
+                                   QLineEdit::Normal, "", &ok);
 
     if (!ok || textIn.isEmpty())
       return;
@@ -890,9 +890,10 @@ void StructEditorWidget::onAddGroup()
     if (parentNode->isNameAvailable(textIn))
       break;
 
-    QString msg = "Cannot use this name for a group. It is already in use:\n" + textIn +
-                  "\n\nPlease enter a different name.";
-    QMessageBox::critical(this, "Error - duplicate name", msg);
+    QString msg = tr("Cannot use this name for a group. It is already in use:\n%1\n\nPlease "
+                     "enter a different name.")
+                      .arg(textIn);
+    QMessageBox::critical(this, tr("Error - duplicate name"), msg);
   }
 
   // May want to enclose the selected indices in a new node... In this case, we would need to emit
@@ -913,8 +914,8 @@ void StructEditorWidget::onAddStruct()
   QString text;
   while (true)
   {
-    text = QInputDialog::getText(this, "Add a struct", "Enter the struct name:", QLineEdit::Normal,
-                                 "", &ok);
+    text = QInputDialog::getText(this, tr("Add a struct"), tr("Enter the struct name:"),
+                                 QLineEdit::Normal, "", &ok);
 
     if (!ok || text.isEmpty())
       return;
@@ -922,8 +923,8 @@ void StructEditorWidget::onAddStruct()
     if (parentNode->isNameAvailable(text))
       break;
 
-    QString msg = "This struct name is in use: " + text + ".\nPlease enter a different name.";
-    QMessageBox::critical(this, "Error - duplicate struct name", msg);
+    QString msg = tr("This struct name is in use: %1.\nPlease enter a different name.").arg(text);
+    QMessageBox::critical(this, tr("Error - duplicate struct name"), msg);
   }
 
   StructTreeNode* addedNode = m_structSelectModel->addStruct(text, lastIndex);
@@ -1024,8 +1025,8 @@ void StructEditorWidget::onEditStruct(StructTreeNode* node)
   if (m_structDetailModel->hasStructLoaded() && unsavedStructDetails())
   {
     QMessageBox::StandardButton response = QMessageBox::question(
-        this, "Save Changes?",
-        "You have unsaved changes to this struct.\nWould you like to save them?");
+        this, tr("Save Changes?"),
+        tr("You have unsaved changes to this struct.\nWould you like to save them?"));
     if (response == QMessageBox::StandardButton::Yes)
     {
       onSaveStruct();
@@ -1088,10 +1089,10 @@ void StructEditorWidget::unloadStruct()
 
 void StructEditorWidget::nameCollisionOnMove(QStringList collisions)
 {
-  QString msg =
-      "The following nodes have name conflicts with the destination and were not moved:\n" +
-      collisions.join("\n") + "\nPlease rename them and try again.";
-  QMessageBox::critical(this, "Error - duplicate names in destination", msg);
+  QString msg = tr("The following nodes have name conflicts with the destination and were not "
+                   "moved:\n%1\nPlease rename them and try again.")
+                    .arg(collisions.join("\n"));
+  QMessageBox::critical(this, tr("Error - duplicate names in destination"), msg);
 }
 
 void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
@@ -1140,9 +1141,9 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
         {
           // ask user if they want to just use the current struct, overwrite the current struct, or
           // create a new struct
-          QString msg = QString("There is already a different struct named %1").arg(curNodeName);
+          QString msg = tr("There is already a different struct named %1").arg(curNodeName);
           QMessageBox msgBox =
-              QMessageBox(QMessageBox::Icon::Question, "Duplicate struct detected!", msg,
+              QMessageBox(QMessageBox::Icon::Question, tr("Duplicate struct detected!"), msg,
                           QMessageBox::StandardButton::NoButton, this);
           msgBox.setDetailedText(
               curNode->getStructDef()->getDiffString(curJsonNode->getStructDef()));
@@ -1165,8 +1166,8 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
             StructTreeNode* nodeParent = curNode->getParent();
             QString newPartialName = getNextAvailableName(nodeParent, oldPartialName);
             QString newName = (nodeParent->getNameSpace().isEmpty() ? "" : "::") + newPartialName;
-            QString msg = QString("%1 from file renamed to %2").arg(curNodeName).arg(newName);
-            QMessageBox::warning(this, "Struct Renamed", msg);
+            QString msg = tr("%1 from file renamed to %2").arg(curNodeName).arg(newName);
+            QMessageBox::warning(this, tr("Struct Renamed"), msg);
             curJsonNode->getStructDef()->setLabel(newPartialName);
             newStructDefs.insert(newName, new StructDef(curJsonNode->getStructDef()));
             curNodeName = newName;
@@ -1184,15 +1185,15 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
         QString newPartialName = getNextAvailableName(nodeParent, oldPartialName);
         QString newName = (nodeParent->getNameSpace().isEmpty() ? "" : "::") + newPartialName;
 
-        QString msgPart1 = curNode == groupNode ? "group" : "struct";
-        QString msgPart2 = curJsonNode == groupNode ? "group" : "struct";
-
-        QString msg = QString("There is already a %1 with the same name as the %2 on file: "
-                              "%3.\nHow would you like to resolve this?")
-                          .arg(msgPart1, msgPart2, curNodeName);
-        QMessageBox msgBox =
-            QMessageBox(QMessageBox::Icon::Question, "Group and struct with same name detected!",
-                        msg, QMessageBox::StandardButton::NoButton, this);
+        QString msg = (curNode == groupNode ?
+                           tr("There is already a group with the same name as the struct on file: "
+                              "%1.\nHow would you like to resolve this?") :
+                           tr("There is already a struct with the same name as the group on file: "
+                              "%1.\nHow would you like to resolve this?"))
+                          .arg(curNodeName);
+        QMessageBox msgBox = QMessageBox(QMessageBox::Icon::Question,
+                                         tr("Group and struct with same name detected!"), msg,
+                                         QMessageBox::StandardButton::NoButton, this);
         QPushButton* changeGroup = msgBox.addButton(tr("Rename Group"), QMessageBox::AcceptRole);
         QPushButton* changeStruct = msgBox.addButton(tr("Rename Struct"), QMessageBox::AcceptRole);
         msgBox.setDefaultButton(changeStruct);
@@ -1202,8 +1203,8 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
         {
           if (groupNode == curNode)
           {
-            msg = QString("Struct %1 renamed to %2").arg(curNodeName).arg(newName);
-            QMessageBox::warning(this, "Incoming Struct Renamed", msg);
+            msg = tr("Struct %1 renamed to %2").arg(curNodeName).arg(newName);
+            QMessageBox::warning(this, tr("Incoming Struct Renamed"), msg);
             curJsonNode->getStructDef()->setLabel(newPartialName);
             newStructDefs.insert(newName, new StructDef(curJsonNode->getStructDef()));
             curNodeName = newName;
@@ -1211,8 +1212,8 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
           }
           else
           {
-            msg = QString("Struct %1 renamed to %2").arg(curNodeName).arg(newName);
-            QMessageBox::warning(this, "Existing Struct Renamed", msg);
+            msg = tr("Struct %1 renamed to %2").arg(curNodeName).arg(newName);
+            QMessageBox::warning(this, tr("Existing Struct Renamed"), msg);
             m_structSelectModel->setData(m_structSelectModel->getIndexFromTreeNode(curNode),
                                          newPartialName, Qt::EditRole);
           }
@@ -1223,8 +1224,8 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
           {
             m_structSelectModel->setData(m_structSelectModel->getIndexFromTreeNode(curNode),
                                          newPartialName, Qt::EditRole);
-            msg = QString("Group %1 renamed to %2").arg(curNodeName).arg(newName);
-            QMessageBox::warning(this, "Existing Group Renamed", msg);
+            msg = tr("Group %1 renamed to %2").arg(curNodeName).arg(newName);
+            QMessageBox::warning(this, tr("Existing Group Renamed"), msg);
           }
           else
           {
@@ -1232,8 +1233,8 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
                 m_structSelectModel->getNewChildIndexFromTreeNode(curNode->getParent());
 
             m_structSelectModel->addGroup(newPartialName, index);
-            msg = QString("Group %1 renamed to %2").arg(curNodeName).arg(newName);
-            QMessageBox::warning(this, "Incoming Group Renamed", msg);
+            msg = tr("Group %1 renamed to %2").arg(curNodeName).arg(newName);
+            QMessageBox::warning(this, tr("Incoming Group Renamed"), msg);
             curJsonNode->setName(newPartialName);
             namespaceChanged = true;
           }

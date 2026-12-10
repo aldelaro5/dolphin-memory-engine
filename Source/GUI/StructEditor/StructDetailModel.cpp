@@ -45,7 +45,7 @@ QVariant StructDetailModel::data(const QModelIndex& index, int role) const
       return m_fields[index.row()]->getFieldSize();
     case STRUCT_COL_LABEL:
       if (m_fields[index.row()]->isPadding())
-        return QString("-- Padding --");
+        return tr("-- Padding --");
       return m_fields[index.row()]->getEntry()->getLabel();
     case STRUCT_COL_TYPE:
     {
@@ -493,7 +493,7 @@ void StructDetailModel::updateStructTypeLabel(QString oldName, QString newName)
 QString StructDetailModel::getFieldDetails(FieldDef* field) const
 {
   if (field->isPadding())
-    return QString("-- Padding --");
+    return tr("-- Padding --");
 
   std::stringstream ss;
   ss << GUICommon::getStringFromType(field->getEntry()->getType(), field->getEntry()->getLength())

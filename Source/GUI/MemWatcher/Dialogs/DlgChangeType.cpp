@@ -16,7 +16,7 @@ DlgChangeType::DlgChangeType(QWidget* parent, const int typeIndex, const size_t 
       m_structNames(structNames)
 {
   m_structNames.push_front(QString());
-  setWindowTitle("Change Type");
+  setWindowTitle(tr("Change Type"));
   initialiseWidgets();
   makeLayouts();
 
@@ -34,7 +34,7 @@ void DlgChangeType::initialiseWidgets()
   m_cmbTypes->setCurrentIndex(m_typeIndex);
 
   m_spnLength = new QSpinBox(this);
-  m_spnLength->setPrefix("Length: ");
+  m_spnLength->setPrefix(tr("Length: "));
   m_spnLength->setMinimum(1);
   m_spnLength->setMaximum(9999);
   m_spnLength->setValue(static_cast<int>(m_length));
@@ -49,7 +49,7 @@ void DlgChangeType::initialiseWidgets()
   m_spnContainerCount->setMaximum(9999);
   m_spnContainerCount->setValue(static_cast<int>(m_containerCount));
 
-  m_btnSetupContainerEntry = new QPushButton("Setup Contents");
+  m_btnSetupContainerEntry = new QPushButton(tr("Setup Contents"));
   connect(m_btnSetupContainerEntry, &QPushButton::clicked, this,
           &DlgChangeType::onSetupContainerContents);
 
@@ -77,7 +77,7 @@ void DlgChangeType::makeLayouts()
 
   QFormLayout* formLayout = new QFormLayout;
   formLayout->setLabelAlignment(Qt::AlignRight);
-  formLayout->addRow("New type:", widget_type);
+  formLayout->addRow(tr("New type:"), widget_type);
 
   Common::MemType theType = static_cast<Common::MemType>(m_typeIndex);
   if (theType != Common::MemType::type_string && theType != Common::MemType::type_byteArray)

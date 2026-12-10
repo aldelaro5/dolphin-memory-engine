@@ -862,9 +862,10 @@ void MainWindow::updateStatusBar()
 
     tags << QString::fromStdString(DolphinComm::DolphinAccessor::getGameID());
 
-    toolTipLines
-        << tr("Hooked to Dolphin successfully. Current start address: ") +
-               QString::number(DolphinComm::DolphinAccessor::getEmuRAMAddressStart(), 16).toUpper();
+    toolTipLines << tr("Hooked to Dolphin successfully. Current start address: %1")
+                        .arg(QString::number(DolphinComm::DolphinAccessor::getEmuRAMAddressStart(),
+                                             16)
+                                 .toUpper());
 
     tags << tr("MEM1");
     if (mem2)

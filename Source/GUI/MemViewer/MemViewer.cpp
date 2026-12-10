@@ -454,7 +454,7 @@ void MemViewer::contextMenuEvent(QContextMenuEvent* event)
               [this]() { copySelection(Common::MemType::type_byteArray); });
       contextMenu->addAction(copyBytesAction);
 
-      QAction* copyStringAction = new QAction(tr("&Copy selection as ASCII string"));
+      QAction* copyStringAction = new QAction(tr("Copy selection as A&SCII string"));
       connect(copyStringAction, &QAction::triggered, this,
               [this]() { copySelection(Common::MemType::type_string); });
       contextMenu->addAction(copyStringAction);
@@ -463,7 +463,7 @@ void MemViewer::contextMenuEvent(QContextMenuEvent* event)
       connect(editAction, &QAction::triggered, this, &MemViewer::editSelection);
       contextMenu->addAction(editAction);
 
-      QAction* addBytesArrayAction = new QAction(tr("&Add selection as array of bytes..."));
+      QAction* addBytesArrayAction = new QAction(tr("Add selection as a&rray of bytes..."));
       connect(addBytesArrayAction, &QAction::triggered, this,
               &MemViewer::addSelectionAsArrayOfBytes);
       contextMenu->addAction(addBytesArrayAction);
@@ -472,7 +472,7 @@ void MemViewer::contextMenuEvent(QContextMenuEvent* event)
     if (const std::optional<u32> pointer{getPointerAtIndex(indexMouse)})
     {
       QAction* followPointerAction =
-          new QAction(tr("&Follow pointer to %1").arg(*pointer, 8, 16, QChar('0')).toUpper());
+          new QAction(tr("&Follow pointer to %1").arg(QString::number(*pointer, 16).toUpper()));
       connect(followPointerAction, &QAction::triggered, this,
               [this, address = *pointer]() { jumpToAddress(address); });
       contextMenu->addAction(followPointerAction);
@@ -488,7 +488,7 @@ void MemViewer::contextMenuEvent(QContextMenuEvent* event)
     // sub menu for changing how the memory is viewed
     // -----------------------------------------------
 
-    QMenu* visualizeSubMenu = new QMenu("&View as", this);
+    QMenu* visualizeSubMenu = new QMenu(tr("&View as"), this);
     contextMenu->addMenu(visualizeSubMenu);
 
     QAction* visualize_oneByte = new QAction(tr("&One byte"));
@@ -827,11 +827,11 @@ QString MemViewer::getEditAllText() const
     switch (m_base)
     {
     case Common::MemBase::base_decimal:
-      return "Byte (in decimal)";
+      return tr("Byte (in decimal)");
     case Common::MemBase::base_hexadecimal:
-      return "Byte (in hex)";
+      return tr("Byte (in hex)");
     case Common::MemBase::base_binary:
-      return "Byte (in binary)";
+      return tr("Byte (in binary)");
     case Common::MemBase::base_octal:
     case Common::MemBase::base_none:
       break;
@@ -841,11 +841,11 @@ QString MemViewer::getEditAllText() const
     switch (m_base)
     {
     case Common::MemBase::base_decimal:
-      return "Halfword (in decimal)";
+      return tr("Halfword (in decimal)");
     case Common::MemBase::base_hexadecimal:
-      return "Halfword (in hex)";
+      return tr("Halfword (in hex)");
     case Common::MemBase::base_binary:
-      return "Halfword (in binary)";
+      return tr("Halfword (in binary)");
     case Common::MemBase::base_octal:
     case Common::MemBase::base_none:
       break;
@@ -855,11 +855,11 @@ QString MemViewer::getEditAllText() const
     switch (m_base)
     {
     case Common::MemBase::base_decimal:
-      return "Word (in decimal)";
+      return tr("Word (in decimal)");
     case Common::MemBase::base_hexadecimal:
-      return "Word (in hex)";
+      return tr("Word (in hex)");
     case Common::MemBase::base_binary:
-      return "Word (in binary)";
+      return tr("Word (in binary)");
     case Common::MemBase::base_octal:
     case Common::MemBase::base_none:
       break;
@@ -869,22 +869,22 @@ QString MemViewer::getEditAllText() const
     switch (m_base)
     {
     case Common::MemBase::base_decimal:
-      return "Doubleword (in decimal)";
+      return tr("Doubleword (in decimal)");
     case Common::MemBase::base_hexadecimal:
-      return "Doubleword (in hex)";
+      return tr("Doubleword (in hex)");
     case Common::MemBase::base_binary:
-      return "Doubleword (in binary)";
+      return tr("Doubleword (in binary)");
     case Common::MemBase::base_octal:
     case Common::MemBase::base_none:
       break;
     }
     break;
   case Common::MemType::type_float:
-    return "Float";
+    return tr("Float");
   case Common::MemType::type_double:
-    return "Double";
+    return tr("Double");
   case Common::MemType::type_ppc:
-    return "Power PC Assembly (Absolute branch not supported)";
+    return tr("Power PC Assembly (Absolute branch not supported)");
   case Common::MemType::type_string:
   case Common::MemType::type_byteArray:
   case Common::MemType::type_struct:
@@ -902,7 +902,7 @@ void MemViewer::editSelection()
   size_t selectionLength = static_cast<size_t>(indexEnd - indexStart + 1);
   selectionLength -= selectionLength % static_cast<size_t>(m_sizeOfType);
 
-  QString strByte = QInputDialog::getText(this, "Enter the value", getEditAllText());
+  QString strByte = QInputDialog::getText(this, tr("Enter the value"), getEditAllText());
   if (!strByte.isEmpty())
   {
     Common::MemOperationReturnCode return_code = Common::MemOperationReturnCode::OK;
@@ -916,9 +916,9 @@ void MemViewer::editSelection()
 
     if (return_code != Common::MemOperationReturnCode::OK || len_actual == 0)
     {
-      QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, "Invalid input",
-          QString::fromStdString("The input you gave is invalid"), QMessageBox::Ok, this);
+      QMessageBox* errorBox =
+          new QMessageBox(QMessageBox::Critical, tr("Invalid input"),
+                          tr("The input you gave is invalid"), QMessageBox::Ok, this);
       errorBox->exec();
       delete[] one_set_mem;
       return;
@@ -962,7 +962,8 @@ void MemViewer::addSelectionAsArrayOfBytes()
   if (m_editingHex)
     selectionLength -= selectionLength % static_cast<size_t>(m_sizeOfType);
 
-  QString strLabel{QInputDialog::getText(this, "Enter the label of the new watch", "label")};
+  QString strLabel{
+      QInputDialog::getText(this, tr("Enter the label of the new watch"), tr("Label:"))};
   if (!strLabel.isEmpty())
   {
     MemWatchEntry* newEntry = new MemWatchEntry(strLabel, m_currentFirstAddress + indexStart,
