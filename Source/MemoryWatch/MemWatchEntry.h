@@ -84,6 +84,9 @@ public:
   bool hasAddressChanged() const;
   std::string getAddressStringForPointerLevel(int level) const;
   Common::MemOperationReturnCode readMemoryFromRAM();
+  // Set when a read changes what the value column shows, cleared once the view is told
+  bool hasValueChanged() const;
+  void clearValueChanged();
 
   std::string getStringFromMemory() const;
   std::string getDisplayStringFromMemory() const;
@@ -93,6 +96,7 @@ public:
   void writeToJson(QJsonObject& json) const;
 
 private:
+  Common::MemOperationReturnCode resolveAndReadMemory();
   Common::MemOperationReturnCode writeMemoryToRAM(const char* memory, size_t size);
   u64 readInteger(const char* memory) const;
   void writeInteger(char* memory, u64 value) const;
@@ -119,6 +123,7 @@ private:
   int m_bitOffset = 0;
   int m_bitCount = 0;
   u32 m_curActualAddress;
+  bool m_valueChanged = true;
   MemWatchEntry* m_containerEntry{};
   size_t m_collectionCount = 1;
   MemWatchEntry* m_countEntry{};

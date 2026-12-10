@@ -101,12 +101,19 @@ bool MemWatchModel::updateNodeValueRecursive(MemWatchTreeNode* node, bool readSu
     readSucess = updateNodeValueRecursive(child, readSucess);
     if (!readSucess)
       return false;
-    if (!child->isGroup())
-    {
-      if (firstEntryRow == -1)
-        firstEntryRow = row;
-      lastEntryRow = row;
-    }
+    if (child->isGroup())
+      continue;
+
+    // Containers show "???" depending on their address, which isn't tracked as a value change
+    MemWatchEntry* const childEntry{child->getEntry()};
+    if (!childEntry->hasValueChanged() && !GUICommon::isContainerType(childEntry->getType()))
+      continue;
+
+    if (firstEntryRow == -1)
+      firstEntryRow = row;
+    lastEntryRow = row;
+    if (!GUICommon::g_valueEditing)
+      childEntry->clearValueChanged();
   }
 
   if (firstEntryRow != -1 && !GUICommon::g_valueEditing)
