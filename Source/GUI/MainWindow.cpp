@@ -82,6 +82,16 @@ bool isCapabilityPendingRestart()
   return false;
 #endif
 }
+
+bool isPtraceScopeRelaxed()
+{
+#ifdef __linux__
+  QFile file("/proc/sys/kernel/yama/ptrace_scope");
+  return file.open(QIODevice::ReadOnly | QIODevice::Text) && file.readAll().trimmed() == "0";
+#else
+  return false;
+#endif
+}
 }  // namespace
 
 MainWindow::MainWindow()
@@ -506,23 +516,27 @@ void MainWindow::showPermissionHelp()
   connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
+  const bool appImage{isAppImage()};
   QTimer pollTimer;
-  const auto checkPendingRestart{[&] {
-    if (!isCapabilityPendingRestart())
+  const auto checkPermissionGranted{[&] {
+    if (appImage ? !isPtraceScopeRelaxed() : !isCapabilityPendingRestart())
       return;
     pollTimer.stop();
-    lblText->setText(tr("Success! Restart to use Dolphin Memory Engine."));
+    lblText->setText(appImage ? tr("Success! Dolphin Memory Engine can now be used.") :
+                                tr("Success! Restart to use Dolphin Memory Engine."));
     lblText->setWordWrap(false);
     txbCommand->setVisible(false);
     lblNote->setVisible(false);
     btnCopy->setVisible(false);
-    btnRestart->setVisible(true);
-    btnRestart->setDefault(true);
-    btnRestart->setFocus();
+    QPushButton* const btnDefault{appImage ? buttonBox->button(QDialogButtonBox::Close) :
+                                             btnRestart};
+    btnDefault->setVisible(true);
+    btnDefault->setDefault(true);
+    btnDefault->setFocus();
     dialog.setWindowTitle(tr("Permission granted"));
     dialog.layout()->setSizeConstraint(QLayout::SetFixedSize);
   }};
-  connect(&pollTimer, &QTimer::timeout, &dialog, checkPendingRestart);
+  connect(&pollTimer, &QTimer::timeout, &dialog, checkPermissionGranted);
 
   QVBoxLayout* const layout{new QVBoxLayout(&dialog)};
   layout->addWidget(lblText);
@@ -530,9 +544,10 @@ void MainWindow::showPermissionHelp()
   layout->addWidget(lblNote);
   layout->addWidget(buttonBox);
 
-  if (!isAppImage())
+  // If ptrace_scope is already relaxed, something else is blocking access
+  if (!appImage || !isPtraceScopeRelaxed())
   {
-    checkPendingRestart();
+    checkPermissionGranted();
     pollTimer.start(1000);
   }
 
