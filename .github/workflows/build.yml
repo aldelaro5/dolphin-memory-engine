@@ -20,11 +20,21 @@ jobs:
           check-path: Source
 
   build-windows:
-    runs-on: windows-latest
-    name: 🪟 Windows x86_64
+    runs-on: ${{ matrix.runner }}
+    name: 🪟 Windows ${{ matrix.name }} (${{ matrix.configuration }})
     strategy:
       matrix:
         configuration: [Debug, Release]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            name: x86_64
+            runner: windows-latest
+            platform: x64
+          - arch: arm64
+            name: arm64
+            runner: windows-11-arm
+            platform: ARM64
 
     steps:
       - name: Checkout code
@@ -35,7 +45,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake Source -B .\Source\bin -A x64 -DUSE_SYSTEM_QT6=OFF
+          cmake Source -B .\Source\bin -A ${{ matrix.platform }} -DUSE_SYSTEM_QT6=OFF
           cmake --build .\Source\bin --config ${{ matrix.configuration }} --parallel
         shell: powershell
 
@@ -56,12 +66,19 @@ jobs:
       - name: Publish Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-windows-${{ matrix.configuration }}-amd64
+          name: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-windows-${{ matrix.configuration }}-${{ matrix.arch }}
           path: Source\bin\${{ matrix.configuration }}
 
   build-linux:
-    runs-on: ubuntu-24.04
-    name: 🐧 Linux x86_64
+    runs-on: ${{ matrix.runner }}
+    name: 🐧 Linux ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout code
@@ -91,7 +108,7 @@ jobs:
           cp ./LICENSE ./Source/build/linux_release_files/
           cp ./Source/build/dolphin-memory-engine ./Source/build/linux_release_files/dolphin-memory-engine
           chmod +x ./Source/build/linux_release_files/dolphin-memory-engine
-          tar -czvf dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-x86_64-binary.tar.gz -C Source/build/linux_release_files .
+          tar -czvf dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-${{ matrix.arch }}-binary.tar.gz -C Source/build/linux_release_files .
         shell: bash
 
       - name: Package AppImage
@@ -102,13 +119,13 @@ jobs:
       - name: Publish Artifacts (Binary)
         uses: actions/upload-artifact@v7
         with:
-          name: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-x86_64-binary
-          path: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-x86_64-binary.tar.gz
+          name: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-${{ matrix.arch }}-binary
+          path: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-${{ matrix.arch }}-binary.tar.gz
 
       - name: Publish Artifacts (AppImage)
         uses: actions/upload-artifact@v7
         with:
-          name: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-x86_64-appimage
+          name: dolphin-memory-engine-${{ steps.get-short-sha.outputs.short_sha }}-linux-${{ matrix.arch }}-appimage
           path: dolphin-memory-engine.AppImage
 
   build-macos:

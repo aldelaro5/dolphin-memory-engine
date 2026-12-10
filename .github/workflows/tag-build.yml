@@ -17,11 +17,21 @@ jobs:
           check-path: Source
 
   build-windows:
-    runs-on: windows-latest
-    name: 🪟 Windows x86_64 (TAG)
+    runs-on: ${{ matrix.runner }}
+    name: 🪟 Windows ${{ matrix.name }} (TAG)
     strategy:
       matrix:
         configuration: [Release]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            name: x86_64
+            runner: windows-latest
+            platform: x64
+          - arch: arm64
+            name: arm64
+            runner: windows-11-arm
+            platform: ARM64
 
     steps:
       - name: Checkout code
@@ -36,7 +46,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake Source -B .\Source\bin -A x64 -DUSE_SYSTEM_QT6=OFF
+          cmake Source -B .\Source\bin -A ${{ matrix.platform }} -DUSE_SYSTEM_QT6=OFF
           cmake --build .\Source\bin --config ${{ matrix.configuration }} --parallel
         shell: powershell
 
@@ -48,24 +58,31 @@ jobs:
 
       - name: Create Release Archive
         run: |
-          Compress-Archive -Path Source/bin/${{ matrix.configuration }}/* -DestinationPath dolphin-memory-engine-${{ github.ref_name }}-windows-amd64.zip
+          Compress-Archive -Path Source/bin/${{ matrix.configuration }}/* -DestinationPath dolphin-memory-engine-${{ github.ref_name }}-windows-${{ matrix.arch }}.zip
         shell: powershell
 
       - name: Publish Workflow Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: dolphin-memory-engine-${{ github.ref_name }}-windows-amd64
-          path: dolphin-memory-engine-${{ github.ref_name }}-windows-amd64.zip
+          name: dolphin-memory-engine-${{ github.ref_name }}-windows-${{ matrix.arch }}
+          path: dolphin-memory-engine-${{ github.ref_name }}-windows-${{ matrix.arch }}.zip
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@v3
         if: github.ref_type == 'tag'
         with:
-          files: dolphin-memory-engine-${{ github.ref_name }}-windows-amd64.zip
+          files: dolphin-memory-engine-${{ github.ref_name }}-windows-${{ matrix.arch }}.zip
 
   build-linux:
-    runs-on: ubuntu-24.04
-    name: 🐧 Linux x86_64 (TAG)
+    runs-on: ${{ matrix.runner }}
+    name: 🐧 Linux ${{ matrix.arch }} (TAG)
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout code
@@ -93,7 +110,7 @@ jobs:
           cp ./LICENSE ./Source/build/linux_release_files/
           cp ./Source/build/dolphin-memory-engine ./Source/build/linux_release_files/dolphin-memory-engine
           chmod +x ./Source/build/linux_release_files/dolphin-memory-engine
-          tar -czvf dolphin-memory-engine-${{ github.ref_name }}-linux-x86_64-binary.tar.gz -C Source/build/linux_release_files .
+          tar -czvf dolphin-memory-engine-${{ github.ref_name }}-linux-${{ matrix.arch }}-binary.tar.gz -C Source/build/linux_release_files .
         shell: bash
 
       - name: Package AppImage
@@ -104,7 +121,7 @@ jobs:
       - name: Rename AppImage for Release
         id: rename_appimage
         run: |
-          FINAL_APPIMAGE_NAME="dolphin-memory-engine-${{ github.ref_name }}-linux-x86_64.AppImage"
+          FINAL_APPIMAGE_NAME="dolphin-memory-engine-${{ github.ref_name }}-linux-${{ matrix.arch }}.AppImage"
           mv dolphin-memory-engine.AppImage $FINAL_APPIMAGE_NAME
           echo "Renamed AppImage to $FINAL_APPIMAGE_NAME"
           echo "appimage_name=$FINAL_APPIMAGE_NAME" >> $GITHUB_OUTPUT
@@ -113,13 +130,13 @@ jobs:
       - name: Publish Workflow Artifact (Linux binary tarball)
         uses: actions/upload-artifact@v7
         with:
-          name: dolphin-memory-engine-${{ github.ref_name }}-linux-x86_64-binary
-          path: dolphin-memory-engine-${{ github.ref_name }}-linux-x86_64-binary.tar.gz
+          name: dolphin-memory-engine-${{ github.ref_name }}-linux-${{ matrix.arch }}-binary
+          path: dolphin-memory-engine-${{ github.ref_name }}-linux-${{ matrix.arch }}-binary.tar.gz
 
       - name: Publish Workflow Artifact (AppImage)
         uses: actions/upload-artifact@v7
         with:
-          name: dolphin-memory-engine-${{ github.ref_name }}-linux-x86_64-appimage
+          name: dolphin-memory-engine-${{ github.ref_name }}-linux-${{ matrix.arch }}-appimage
           path: ${{ steps.rename_appimage.outputs.appimage_name }}
 
       - name: Upload to GitHub Releases
@@ -128,7 +145,7 @@ jobs:
         with:
           files: |
             ${{ steps.rename_appimage.outputs.appimage_name }}
-            dolphin-memory-engine-${{ github.ref_name }}-linux-x86_64-binary.tar.gz
+            dolphin-memory-engine-${{ github.ref_name }}-linux-${{ matrix.arch }}-binary.tar.gz
 
   build-macos:
     runs-on: macos-26
