@@ -41,17 +41,17 @@ Create a empty file `portable.txt` in the same directory as Dolphin Memory Engin
 
 ## How to Build
 
-### Microsoft Windows
-Visual Studio 2022 and later is recommended. The Windows SDK Version 10.0.22621.0 is required.
+All platforms use CMake 3.16 or later and a C++20 compiler.
 
-The Windows SDK version 10.0.22621.0 comes with the C++ Desktop Development Workload of Visual Studio 2022 — other versions may work but are untested.
+### Microsoft Windows
+Visual Studio 2026 and Windows SDK 10.0.26100.0
 
 CMake downloads a prebuilt static Qt during configuration, so no separate Qt install is needed. To use your own Qt install instead, set `USE_SYSTEM_QT6=ON` (or `AUTO`) and add it to `CMAKE_PREFIX_PATH`.
 
 Open the `Source` directory with Visual Studio's `Open a local folder` option.
 
 ### Linux
-> _CMake and Qt 6 are required. Please refer to your distribution's documentation for specific instructions on how to install them._
+CMake and Qt 6 are required. Please refer to your distribution's documentation for specific instructions on how to install them.
 
 ### MacOS
 Xcode, Qt 6, and CMake are required. These can be installed through `xcode-select --install`, `brew install qt@6`, and `brew install cmake` (you may need to install [brew](https://brew.sh) first). Ensure that Qt is symlinked into a place that CMake can find it or added to `$PATH`. With brew, you can run `export PATH="$(brew --prefix qt@6):$PATH"` before compiling. **After compilation, continue to [macOS code signing](#macos-code-signing).**
@@ -149,10 +149,11 @@ Dolphin (upon install or after an update) must be signed with specific entitleme
 
 ## Python Library
 
-This library has no affiliation with the dolphin-memory-engine project.
+Note: This library has no affiliation with the dolphin-memory-engine project.
+
 [py-dolphin-memory-engine](https://github.com/randovania/py-dolphin-memory-engine).
 
-Use py-dolphin-memory-engine instead of dolphin-memory-engine if creating software or scripts that rely on reading or writing Dolphin memory.
+We recommend you use py-dolphin-memory-engine instead of dolphin-memory-engine if creating software or scripts that rely on reading or writing Dolphin memory.
 
 ## License
 This program is licensed under the MIT license which grants you the permission to do anything you wish to with the software, as long as you preserve all copyright notices. See the file LICENSE for the legal text.
