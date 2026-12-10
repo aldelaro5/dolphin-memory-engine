@@ -46,7 +46,8 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
 
       for (u32 i = alignedBeginA; i < endA - m_memSize; i += alignmentDivision)
       {
-        m_resultsConsoleAddr.push_back(Common::offsetToDolphinAddr(i, aram));
+        m_resultsConsoleAddr.push_back(
+            Common::offsetToDolphinAddr(Common::cacheIndexToOffset(i, aram), aram));
       }
 
       m_resultCount = m_resultsConsoleAddr.size();
