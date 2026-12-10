@@ -52,6 +52,7 @@ public:
   void importFromCTFile();
   void exportWatchListAsCSV();
   QTimer* getUpdateTimer() const;
+  QSet<const MemWatchTreeNode*> getVisibleNodes() const;
   QTimer* getFreezeTimer() const;
   const MemWatchModel* getWatchModel() const;
   bool warnIfUnsavedChanges();

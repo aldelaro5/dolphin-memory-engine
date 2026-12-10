@@ -1,10 +1,12 @@
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include <QAbstractItemModel>
 #include <QFile>
 #include <QJsonObject>
+#include <QSet>
 
 #include "../../MemoryWatch/MemWatchEntry.h"
 #include "../../MemoryWatch/MemWatchTreeNode.h"
@@ -96,6 +98,11 @@ public:
   // Also includes each pointer of a pointer watch's chain
   std::vector<WatchedRange> getWatchedRanges() const;
 
+  // The update timer then only reads the entries of these nodes, plus containers. Others are read
+  // when the view asks for their value.
+  using VisibleNodesProvider = std::function<QSet<const MemWatchTreeNode*>()>;
+  void setVisibleNodesProvider(VisibleNodesProvider provider);
+
 signals:
   void dataEdited(const QModelIndex& index, const QVariant& value, int role);
   void writeFailed(const QModelIndex& index, Common::MemOperationReturnCode writeReturn);
@@ -104,6 +111,7 @@ signals:
 
 private:
   bool updateNodeValueRecursive(MemWatchTreeNode* node, bool readSucess = true);
+  bool isReadByUpdateTimer(const MemWatchTreeNode* node) const;
   bool freezeNodeValueRecursive(MemWatchTreeNode* node, bool writeSucess = true);
   MemWatchTreeNode* getLeastDeepNodeFromList(const QList<MemWatchTreeNode*>& nodes) const;
   int getNodeDeepness(const MemWatchTreeNode* node) const;
@@ -130,4 +138,6 @@ private:
   MemWatchEntry* m_placeholderEntry;
   QMap<QString, StructDef*> m_structDefMap{};
   QMap<QString, QVector<MemWatchTreeNode*>> m_structNodes{};
+  VisibleNodesProvider m_visibleNodesProvider;
+  QSet<const MemWatchTreeNode*> m_visibleNodes;
 };
