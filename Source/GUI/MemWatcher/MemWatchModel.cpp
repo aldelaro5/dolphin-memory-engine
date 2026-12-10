@@ -346,7 +346,7 @@ void MemWatchModel::groupSelection(const QModelIndexList& indexes)
   beginInsertRows(getIndexFromTreeNode(newParent), newRow, newRow);
 
   // Create new group with all the extracted nodes, and insert in the new parent.
-  MemWatchTreeNode* const group{new MemWatchTreeNode(nullptr, nullptr, true, "New Group")};
+  MemWatchTreeNode* const group{new MemWatchTreeNode(nullptr, nullptr, true, tr("New Group"))};
   for (MemWatchTreeNode* const node : nodes)
   {
     group->appendChild(node);
@@ -429,7 +429,9 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
           {
             suffix.seekp(0);
             suffix << ">[" + std::to_string(entry->getContainerCount()) +
-                          (entry->getCountEntry() != nullptr ? " (from memory)" : "") + "]";
+                          (entry->getCountEntry() != nullptr ? tr(" (from memory)").toStdString() :
+                                                               "") +
+                          "]";
             entry = entry->getContainerEntry();
             if (entry->getType() == Common::MemType::type_struct)
               prefix << entry->getStructName().toStdString();
@@ -465,9 +467,9 @@ QVariant MemWatchModel::data(const QModelIndex& index, int role) const
         else if (entry->getType() == Common::MemType::type_struct)
         {
           if (entry->getStructName().isEmpty())
-            return QString("No Struct type assigned");
+            return tr("No Struct type assigned");
           else if (!m_structDefMap.contains(entry->getStructName()))
-            return QString("%1 not found").arg(entry->getStructName());
+            return tr("%1 not found").arg(entry->getStructName());
           else if (!DolphinComm::DolphinAccessor::isValidConsoleAddress(entry->getActualAddress()))
             return QString("???");
           else

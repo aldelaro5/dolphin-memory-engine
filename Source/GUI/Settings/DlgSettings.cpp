@@ -12,22 +12,22 @@
 
 DlgSettings::DlgSettings(QWidget* parent) : QDialog(parent)
 {
-  QGroupBox* grbCoreSettings = new QGroupBox("Core settings");
+  QGroupBox* grbCoreSettings = new QGroupBox(tr("Core settings"));
   m_cmbTheme = new QComboBox();
-  m_cmbTheme->addItem("System", static_cast<int>(GUICommon::ApplicationStyle::System));
-  m_cmbTheme->addItem("Light", static_cast<int>(GUICommon::ApplicationStyle::Light));
-  m_cmbTheme->addItem("Dark Gray", static_cast<int>(GUICommon::ApplicationStyle::DarkGray));
-  m_cmbTheme->addItem("Dark", static_cast<int>(GUICommon::ApplicationStyle::Dark));
+  m_cmbTheme->addItem(tr("System"), static_cast<int>(GUICommon::ApplicationStyle::System));
+  m_cmbTheme->addItem(tr("Light"), static_cast<int>(GUICommon::ApplicationStyle::Light));
+  m_cmbTheme->addItem(tr("Dark Gray"), static_cast<int>(GUICommon::ApplicationStyle::DarkGray));
+  m_cmbTheme->addItem(tr("Dark"), static_cast<int>(GUICommon::ApplicationStyle::Dark));
   connect(m_cmbTheme, &QComboBox::currentIndexChanged, this, [](const int index) {
     GUICommon::changeApplicationStyle(static_cast<GUICommon::ApplicationStyle>(index));
   });
 
   QFormLayout* coreSettingsInputLayout = new QFormLayout();
-  coreSettingsInputLayout->addRow("Theme", m_cmbTheme);
+  coreSettingsInputLayout->addRow(tr("Theme"), m_cmbTheme);
 
   grbCoreSettings->setLayout(coreSettingsInputLayout);
 
-  QGroupBox* grbTimerSettings = new QGroupBox("Timer settings");
+  QGroupBox* grbTimerSettings = new QGroupBox(tr("Timer settings"));
 
   m_spnWatcherUpdateTimerMs = new QSpinBox();
   m_spnWatcherUpdateTimerMs->setMinimum(1);
@@ -43,18 +43,19 @@ DlgSettings::DlgSettings(QWidget* parent) : QDialog(parent)
   m_spnFreezeTimerMs->setMaximum(10000);
 
   QFormLayout* timerSettingsInputLayout = new QFormLayout();
-  timerSettingsInputLayout->addRow("Watcher update timer (ms)", m_spnWatcherUpdateTimerMs);
-  timerSettingsInputLayout->addRow("Scanner results update timer (ms)", m_spnScannerUpdateTimerMs);
-  timerSettingsInputLayout->addRow("Memory viewer update timer (ms)", m_spnViewerUpdateTimerMs);
-  timerSettingsInputLayout->addRow("Address value lock timer (ms)", m_spnFreezeTimerMs);
+  timerSettingsInputLayout->addRow(tr("Watcher update timer (ms)"), m_spnWatcherUpdateTimerMs);
+  timerSettingsInputLayout->addRow(tr("Scanner results update timer (ms)"),
+                                   m_spnScannerUpdateTimerMs);
+  timerSettingsInputLayout->addRow(tr("Memory viewer update timer (ms)"), m_spnViewerUpdateTimerMs);
+  timerSettingsInputLayout->addRow(tr("Address value lock timer (ms)"), m_spnFreezeTimerMs);
   timerSettingsInputLayout->setLabelAlignment(Qt::AlignRight);
 
   QLabel* lblTimerSettingsDescription = new QLabel(
-      "These settings changes the time in miliseconds it takes for updates to be fetched from "
-      "Dolphin. The lower these values are, the more frequant updates will happen, but the more "
-      "likely it will increase lag in the program especially on large watches list. For the "
-      "address value lock timer, it sets how long it will take before settings the value in "
-      "Dolphin.");
+      tr("These settings change the time in milliseconds it takes for updates to be fetched from "
+         "Dolphin. The lower these values are, the more frequent updates will happen, but the "
+         "more likely it will increase lag in the program especially on large watch lists. For "
+         "the address value lock timer, it sets how long it will take before setting the value in "
+         "Dolphin."));
   lblTimerSettingsDescription->setWordWrap(true);
 
   QVBoxLayout* timerSettingsLayout = new QVBoxLayout;
@@ -63,26 +64,26 @@ DlgSettings::DlgSettings(QWidget* parent) : QDialog(parent)
 
   grbTimerSettings->setLayout(timerSettingsLayout);
 
-  QGroupBox* grbScannerSettings = new QGroupBox("Scanner settings");
+  QGroupBox* grbScannerSettings = new QGroupBox(tr("Scanner settings"));
 
   m_spnScannerShowThreshold = new QSpinBox(this);
   m_spnScannerShowThreshold->setMinimum(1);
   m_spnScannerShowThreshold->setMaximum(100000);
 
   QFormLayout* scannerSettingsInputLayout = new QFormLayout(grbScannerSettings);
-  scannerSettingsInputLayout->addRow("Show Threshold", m_spnScannerShowThreshold);
+  scannerSettingsInputLayout->addRow(tr("Show Threshold"), m_spnScannerShowThreshold);
 
-  QGroupBox* grbViewerSettings = new QGroupBox("Viewer settings");
+  QGroupBox* grbViewerSettings = new QGroupBox(tr("Viewer settings"));
 
   m_cmbViewerBytesSeparator = new QComboBox();
-  m_cmbViewerBytesSeparator->addItem("No separator", 0);
-  m_cmbViewerBytesSeparator->addItem("Separate every byte", 1);
-  m_cmbViewerBytesSeparator->addItem("Separate every 2 bytes", 2);
-  m_cmbViewerBytesSeparator->addItem("Separate every 4 bytes", 4);
-  m_cmbViewerBytesSeparator->addItem("Separate every 8 bytes", 8);
+  m_cmbViewerBytesSeparator->addItem(tr("No separator"), 0);
+  m_cmbViewerBytesSeparator->addItem(tr("Separate every byte"), 1);
+  m_cmbViewerBytesSeparator->addItem(tr("Separate every 2 bytes"), 2);
+  m_cmbViewerBytesSeparator->addItem(tr("Separate every 4 bytes"), 4);
+  m_cmbViewerBytesSeparator->addItem(tr("Separate every 8 bytes"), 8);
 
   QFormLayout* viewerSettingsInputLayout = new QFormLayout();
-  viewerSettingsInputLayout->addRow("Bytes separators setting", m_cmbViewerBytesSeparator);
+  viewerSettingsInputLayout->addRow(tr("Bytes separators setting"), m_cmbViewerBytesSeparator);
 
   QVBoxLayout* viewerSettingsLayout = new QVBoxLayout;
   viewerSettingsLayout->addLayout(viewerSettingsInputLayout);

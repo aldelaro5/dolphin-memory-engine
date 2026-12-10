@@ -16,6 +16,8 @@
 
 class DlgAddWatchEntry : public QDialog
 {
+  Q_OBJECT
+
 public:
   DlgAddWatchEntry(bool newEntry, MemWatchEntry* entry, QVector<QString> structs, QWidget* parent,
                    bool isForStructField = false, int containerDepth = 0);

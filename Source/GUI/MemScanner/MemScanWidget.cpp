@@ -98,10 +98,10 @@ void MemScanWidget::initialiseWidgets()
 
   m_searchRange = new QWidget();
   m_txbSearchRange1 = new AddressInputWidget();
-  m_txbSearchRange1->setToolTip("Search Range Begin (Optional)");
+  m_txbSearchRange1->setToolTip(tr("Search Range Begin (Optional)"));
 
   m_txbSearchRange2 = new AddressInputWidget();
-  m_txbSearchRange2->setToolTip("Search Range End (Optional)");
+  m_txbSearchRange2->setToolTip(tr("Search Range End (Optional)"));
 
   const QFont fixedFont{QFontDatabase::systemFont(QFontDatabase::SystemFont::FixedFont)};
   m_txbSearchTerm1->setFont(fixedFont);
@@ -174,7 +174,7 @@ void MemScanWidget::makeLayouts()
   range_sublayout->addWidget(m_txbSearchRange2);
   QHBoxLayout* const range_layout{new QHBoxLayout(m_searchRange)};
   range_layout->setContentsMargins(0, 0, 0, 0);
-  range_layout->addWidget(new QLabel("Search Range (Optional):"));
+  range_layout->addWidget(new QLabel(tr("Search Range (Optional):")));
   range_layout->addLayout(range_sublayout);
 
   QHBoxLayout* buttons_layout = new QHBoxLayout();
@@ -464,8 +464,7 @@ void MemScanWidget::onFirstScan()
   else
   {
     const size_t resultsFound{m_memScanner->getResultCount()};
-    m_lblResultCount->setText(tr("%1 result(s) found", "", static_cast<int>(resultsFound))
-                                  .arg(QString::number(resultsFound)));
+    m_lblResultCount->setText(tr("%n result(s) found", "", static_cast<int>(resultsFound)));
     if (resultsFound <= m_showThreshold && resultsFound != 0)
     {
       m_btnAddAll->setEnabled(true);
@@ -509,8 +508,7 @@ void MemScanWidget::onNextScan()
   else
   {
     const size_t resultsFound{m_memScanner->getResultCount()};
-    m_lblResultCount->setText(tr("%1 result(s) found", "", static_cast<int>(resultsFound))
-                                  .arg(QString::number(resultsFound)));
+    m_lblResultCount->setText(tr("%n result(s) found", "", static_cast<int>(resultsFound)));
     if (resultsFound <= m_showThreshold && resultsFound != 0)
     {
       m_btnAddAll->setEnabled(true);
@@ -529,8 +527,7 @@ void MemScanWidget::onUndoScan()
     m_resultsListModel->changeResults([this] { m_memScanner->undoScan(); });
 
     const size_t resultsFound{m_memScanner->getResultCount()};
-    m_lblResultCount->setText(tr("%1 result(s) found", "", static_cast<int>(resultsFound))
-                                  .arg(QString::number(resultsFound)));
+    m_lblResultCount->setText(tr("%n result(s) found", "", static_cast<int>(resultsFound)));
     if (resultsFound <= m_showThreshold && resultsFound != 0)
     {
       m_btnAddAll->setEnabled(true);
@@ -605,8 +602,7 @@ void MemScanWidget::onRemoveSelection()
 
   // The result count is already updated at the backend by this point
   const size_t resultsFound{m_memScanner->getResultCount()};
-  m_lblResultCount->setText(tr("%1 result(s) found", "", static_cast<int>(resultsFound))
-                                .arg(QString::number(resultsFound)));
+  m_lblResultCount->setText(tr("%n result(s) found", "", static_cast<int>(resultsFound)));
 }
 
 void MemScanWidget::onAddAll()

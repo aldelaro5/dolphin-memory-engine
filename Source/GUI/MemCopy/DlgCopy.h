@@ -14,6 +14,8 @@
 
 class DlgCopy : public QDialog
 {
+  Q_OBJECT
+
 public:
   explicit DlgCopy(QWidget* parent = nullptr);
   ~DlgCopy() override;

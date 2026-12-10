@@ -27,10 +27,12 @@ DlgAddWatchEntry::DlgAddWatchEntry(const bool newEntry, MemWatchEntry* const ent
   m_structNames = structs;
   m_structNames.push_front(QString());
   m_curArrayDepth = arrayDepth;
-  QString title = newEntry ? "Add Watch" : "Edit Watch";
   if (arrayDepth > 0)
-    title += QString(" for Container at level ") + QString::number(arrayDepth);
-  setWindowTitle(title);
+    setWindowTitle((newEntry ? tr("Add Watch for Container at level %1") :
+                               tr("Edit Watch for Container at level %1"))
+                       .arg(arrayDepth));
+  else
+    setWindowTitle(newEntry ? tr("Add Watch") : tr("Edit Watch"));
   initialiseWidgets();
   makeLayouts();
   fillFields(entry);
@@ -49,7 +51,7 @@ DlgAddWatchEntry::~DlgAddWatchEntry()
 
 void DlgAddWatchEntry::initialiseWidgets()
 {
-  m_chkBoundToPointer = new QCheckBox("This is a pointer", this);
+  m_chkBoundToPointer = new QCheckBox(tr("This is a pointer"), this);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   connect(m_chkBoundToPointer, &QCheckBox::checkStateChanged, this,
           &DlgAddWatchEntry::onIsPointerChanged);
@@ -74,13 +76,13 @@ void DlgAddWatchEntry::initialiseWidgets()
 
   m_offsets = QVector<QLineEdit*>();
 
-  m_btnAddOffset = new QPushButton("Add offset");
+  m_btnAddOffset = new QPushButton(tr("Add offset"));
   connect(m_btnAddOffset, &QPushButton::clicked, this, &DlgAddWatchEntry::addPointerOffset);
 
-  m_btnRemoveOffset = new QPushButton("Remove offset");
+  m_btnRemoveOffset = new QPushButton(tr("Remove offset"));
   connect(m_btnRemoveOffset, &QPushButton::clicked, this, &DlgAddWatchEntry::removePointerOffset);
 
-  m_pointerWidget = new QGroupBox("Offsets (in hex)", this);
+  m_pointerWidget = new QGroupBox(tr("Offsets (in hex)"), this);
 
   m_txbLabel = new QLineEdit(this);
 
@@ -124,7 +126,7 @@ void DlgAddWatchEntry::initialiseWidgets()
   m_cmbTypes->addItems(GUICommon::g_memTypeNames);
 
   m_spnLength = new QSpinBox(this);
-  m_spnLength->setPrefix("Length: ");
+  m_spnLength->setPrefix(tr("Length: "));
   m_spnLength->setMinimum(1);
   m_spnLength->setMaximum(9999);
 
@@ -136,7 +138,7 @@ void DlgAddWatchEntry::initialiseWidgets()
   m_spnContainerCount->setMinimum(1);
   m_spnContainerCount->setMaximum(9999);
 
-  m_btnSetupContainerEntry = new QPushButton("Setup Contents", this);
+  m_btnSetupContainerEntry = new QPushButton(tr("Setup Contents"), this);
   connect(m_btnSetupContainerEntry, &QPushButton::clicked, this,
           &DlgAddWatchEntry::onSetupContainerContents);
 
@@ -176,10 +178,10 @@ void DlgAddWatchEntry::makeLayouts()
   formLayout->setLabelAlignment(Qt::AlignRight);
   if (!m_isForStructField)
   {
-    formLayout->addRow("Preview:", m_lblValuePreview);
-    formLayout->addRow("Address:", m_txbAddress);
+    formLayout->addRow(tr("Preview:"), m_lblValuePreview);
+    formLayout->addRow(tr("Address:"), m_txbAddress);
   }
-  formLayout->addRow("Label:", m_txbLabel);
+  formLayout->addRow(tr("Label:"), m_txbLabel);
 
   QHBoxLayout* layout_type = new QHBoxLayout;
   layout_type->setContentsMargins(0, 0, 0, 0);
@@ -202,15 +204,15 @@ void DlgAddWatchEntry::makeLayouts()
   QWidget* widget_type = new QWidget;
   widget_type->setLayout(super_layout_type);
   widget_type->setContentsMargins(0, 0, 0, 0);
-  formLayout->addRow("Type:", widget_type);
+  formLayout->addRow(tr("Type:"), widget_type);
   QHBoxLayout* const bitfieldLayout{new QHBoxLayout(m_bitfieldWidget)};
   bitfieldLayout->setContentsMargins(0, 0, 0, 0);
   bitfieldLayout->addWidget(m_chkBitfield);
   bitfieldLayout->addWidget(m_spnBitOffset);
   bitfieldLayout->addWidget(m_spnBitCount);
   bitfieldLayout->addStretch();
-  formLayout->addRow("Bits:", m_bitfieldWidget);
-  formLayout->addRow("Formula:", m_txbFormula);
+  formLayout->addRow(tr("Bits:"), m_bitfieldWidget);
+  formLayout->addRow(tr("Formula:"), m_txbFormula);
 
   QWidget* offsetsWidget = new QWidget();
   offsetsWidget->setLayout(m_offsetsLayout);
@@ -335,8 +337,7 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
       {
         std::stringstream ss;
         ss << std::hex << std::uppercase << m_entry->getPointerOffset(i);
-        QLabel* lblLevel =
-            new QLabel(QString::fromStdString("Level " + std::to_string(i + 1) + ":"));
+        QLabel* lblLevel = new QLabel(tr("Level %1:").arg(i + 1));
         QLineEdit* txbOffset = new QLineEdit();
         txbOffset->setFixedWidth(100);
         txbOffset->setMaxLength(7);
@@ -390,12 +391,12 @@ QString DlgAddWatchEntry::getCountSourceText() const
   const MemWatchEntry* const countEntry{m_entry->getCountEntry()};
   if (countEntry == nullptr)
     return {};
-  QString text = QString("%1 at %2")
-                     .arg(GUICommon::getStringFromType(countEntry->getType()))
-                     .arg(countEntry->getConsoleAddress(), 8, 16, QChar('0'))
-                     .toUpper();
+  QString text =
+      tr("%1 at %2")
+          .arg(GUICommon::getStringFromType(countEntry->getType()))
+          .arg(QString("%1").arg(countEntry->getConsoleAddress(), 8, 16, QChar('0')).toUpper());
   if (countEntry->isBoundToPointer())
-    text += tr(" (pointer, %1 levels)").arg(countEntry->getPointerLevel());
+    text += tr(" (pointer, %n level(s))", "", static_cast<int>(countEntry->getPointerLevel()));
   return text;
 }
 
@@ -476,7 +477,7 @@ void DlgAddWatchEntry::addPointerOffset()
 {
   int level = static_cast<int>(m_entry->getPointerLevel());
   m_entry->addOffset(0);
-  QLabel* lblLevel = new QLabel(QString::fromStdString("Level " + std::to_string(level + 1) + ":"));
+  QLabel* lblLevel = new QLabel(tr("Level %1:").arg(level + 1));
   QLineEdit* txbOffset = new QLineEdit();
   m_offsets.append(txbOffset);
   QLabel* lblAddressOfPath = new QLabel(" -> ");
@@ -618,12 +619,12 @@ void DlgAddWatchEntry::accept()
   {
     QString errorMsg = tr("The address you entered is invalid, make sure it is an "
                           "hexadecimal number between 0x%1 and 0x%2")
-                           .arg(Common::MEM1_START, 8, 16)
-                           .arg(Common::GetMEM1End() - 1, 8, 16);
+                           .arg(QString::number(Common::MEM1_START, 16).toUpper())
+                           .arg(QString::number(Common::GetMEM1End() - 1, 16).toUpper());
     if (DolphinComm::DolphinAccessor::isMEM2Present())
       errorMsg.append(tr(" or between 0x%1 and 0x%2")
-                          .arg(Common::MEM2_START, 8, 16)
-                          .arg(Common::GetMEM2End() - 1, 8, 16));
+                          .arg(QString::number(Common::MEM2_START, 16).toUpper())
+                          .arg(QString::number(Common::GetMEM2End() - 1, 16).toUpper()));
     QMessageBox* errorBox = new QMessageBox(QMessageBox::Critical, tr("Invalid address"), errorMsg,
                                             QMessageBox::Ok, this);
     errorBox->exec();
@@ -662,10 +663,10 @@ void DlgAddWatchEntry::accept()
       if (!allOffsetsValid)
       {
         QMessageBox* errorBox = new QMessageBox(
-            QMessageBox::Critical, "Invalid offset",
-            QString::fromStdString("The offset you entered for the level " + std::to_string(i + 1) +
-                                   " is invalid, make sure it is an "
-                                   "hexadecimal number"),
+            QMessageBox::Critical, tr("Invalid offset"),
+            tr("The offset you entered for the level %1 is invalid, make sure it is a "
+               "hexadecimal number")
+                .arg(i + 1),
             QMessageBox::Ok, this);
         errorBox->exec();
         return;

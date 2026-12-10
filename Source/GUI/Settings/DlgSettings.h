@@ -10,6 +10,8 @@
 
 class DlgSettings : public QDialog
 {
+  Q_OBJECT
+
 public:
   explicit DlgSettings(QWidget* parent = nullptr);
   ~DlgSettings() override;

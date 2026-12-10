@@ -271,8 +271,8 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
       {
         contextMenu->addSeparator();
 
-        QAction* b_absolute = new QAction(tr("Branch Type &Absolute"), this);
-        QAction* b_relative = new QAction(tr("Branch Type &Relative"), this);
+        QAction* b_absolute = new QAction(tr("Branch type &Absolute"), this);
+        QAction* b_relative = new QAction(tr("Branch type &Relative"), this);
 
         connect(b_absolute, &QAction::triggered, m_watchModel, [this, entry] {
           entry->setBranchType(true);
@@ -824,22 +824,28 @@ void MemWatchWidget::onValueWriteError(const QModelIndex& index,
     MemWatchEntry* entry = node->getEntry();
     int typeIndex = static_cast<int>(entry->getType());
 
-    QString errorMsg("The value you entered for the type " +
-                     GUICommon::g_memTypeNames.at(typeIndex) + " for the length " +
-                     QString::fromStdString(std::to_string(entry->getLength())) +
-                     " is too long for the given length");
+    QString errorMsg;
     if (entry->getType() == Common::MemType::type_byteArray)
-      errorMsg += (", you must enter the bytes in hexadecimal with one space between each byte");
-    QMessageBox* errorBox = new QMessageBox(QMessageBox::Critical, QString("Invalid value"),
-                                            errorMsg, QMessageBox::Ok, this);
+      errorMsg = tr("The value you entered for the type %1 for the length %2 is too long for the "
+                    "given length, you must enter the bytes in hexadecimal with one space between "
+                    "each byte")
+                     .arg(GUICommon::g_memTypeNames.at(typeIndex))
+                     .arg(entry->getLength());
+    else
+      errorMsg = tr("The value you entered for the type %1 for the length %2 is too long for the "
+                    "given length")
+                     .arg(GUICommon::g_memTypeNames.at(typeIndex))
+                     .arg(entry->getLength());
+    QMessageBox* errorBox = new QMessageBox(QMessageBox::Critical, tr("Invalid value"), errorMsg,
+                                            QMessageBox::Ok, this);
     errorBox->exec();
     break;
   }
   case Common::MemOperationReturnCode::invalidPointer:
   {
-    QMessageBox* errorBox = new QMessageBox(QMessageBox::Critical, QString("Invalid pointer"),
-                                            "This pointer points to invalid memory, therefore, you "
-                                            "cannot write to the value of this watch",
+    QMessageBox* errorBox = new QMessageBox(QMessageBox::Critical, tr("Invalid pointer"),
+                                            tr("This pointer points to invalid memory, therefore, "
+                                               "you cannot write to the value of this watch"),
                                             QMessageBox::Ok, this);
     errorBox->exec();
     break;
@@ -859,8 +865,8 @@ void MemWatchWidget::onValueWriteError(const QModelIndex& index,
 void MemWatchWidget::onAddGroup()
 {
   bool ok = false;
-  QString text = QInputDialog::getText(this, "Add a group",
-                                       "Enter the group name:", QLineEdit::Normal, "", &ok);
+  QString text = QInputDialog::getText(this, tr("Add a group"), tr("Enter the group name:"),
+                                       QLineEdit::Normal, "", &ok);
   if (ok && !text.isEmpty())
   {
     const QModelIndexList selectedIndexes{m_watchView->selectionModel()->selectedIndexes()};
@@ -961,17 +967,15 @@ void MemWatchWidget::onDeleteSelection()
     }
   }
 
-  QString confirmationMsg = "Are you sure you want to delete these watches and/or groups?";
+  QString confirmationMsg = tr("Are you sure you want to delete these watches and/or groups?");
   if (hasGroupWithChild)
     confirmationMsg +=
-        "\n\nThe current selection contains one or more groups with watches in them, deleting "
-        "the "
-        "groups will also delete their watches, if you want to avoid this, move the watches out "
-        "of "
-        "the groups.";
+        tr("\n\nThe current selection contains one or more groups with watches in them, deleting "
+           "the groups will also delete their watches, if you want to avoid this, move the "
+           "watches out of the groups.");
 
   QMessageBox* confirmationBox =
-      new QMessageBox(QMessageBox::Question, QString("Deleting confirmation"), confirmationMsg,
+      new QMessageBox(QMessageBox::Question, tr("Deleting confirmation"), confirmationMsg,
                       QMessageBox::Yes | QMessageBox::Cancel, this);
   confirmationBox->setDefaultButton(QMessageBox::Yes);
   if (confirmationBox->exec() == QMessageBox::Yes)
@@ -1071,8 +1075,8 @@ void MemWatchWidget::openWatchFile(const QString& fileName)
   QString srcFileName;
   if (fileName.isEmpty())
   {
-    srcFileName = QFileDialog::getOpenFileName(this, "Open watch list", m_watchListFile,
-                                               "Dolphin memory watches file (*.dmw)");
+    srcFileName = QFileDialog::getOpenFileName(this, tr("Open watch list"), m_watchListFile,
+                                               tr("Dolphin memory watches file (*.dmw)"));
   }
   else
   {
@@ -1085,8 +1089,8 @@ void MemWatchWidget::openWatchFile(const QString& fileName)
     if (m_watchModel->hasAnyNodes() || m_structDefs->hasChildren())
     {
       QMessageBox* questionBox = new QMessageBox(
-          QMessageBox::Question, "Asking to merge lists",
-          "The current watch list has entries in it, do you want to merge it with this one?",
+          QMessageBox::Question, tr("Asking to merge lists"),
+          tr("The current watch list has entries in it, do you want to merge it with this one?"),
           QMessageBox::Cancel | QMessageBox::No | QMessageBox::Yes, this);
       QPushButton* structOnly = questionBox->addButton(tr("Structs only"), QMessageBox::AcceptRole);
       int answer = questionBox->exec();
@@ -1105,16 +1109,17 @@ void MemWatchWidget::openWatchFile(const QString& fileName)
     if (!watchFile.exists())
     {
       QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, QString("Error while opening file"),
-          QString("The watch list file " + srcFileName + " does not exist"), QMessageBox::Ok, this);
+          QMessageBox::Critical, tr("Error while opening file"),
+          tr("The watch list file %1 does not exist").arg(srcFileName), QMessageBox::Ok, this);
       errorBox->exec();
       return;
     }
     if (!watchFile.open(QIODevice::ReadOnly))
     {
-      QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, "Error while opening file",
-          "An error occured while opening the watch list file for reading", QMessageBox::Ok, this);
+      QMessageBox* errorBox =
+          new QMessageBox(QMessageBox::Critical, tr("Error while opening file"),
+                          tr("An error occurred while opening the watch list file for reading"),
+                          QMessageBox::Ok, this);
       errorBox->exec();
       return;
     }
@@ -1139,8 +1144,8 @@ bool MemWatchWidget::saveWatchFile()
     if (!watchFile.open(QIODevice::WriteOnly))
     {
       QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, "Error while creating file",
-          "An error occured while creating and opening the watch list file for writting",
+          QMessageBox::Critical, tr("Error while creating file"),
+          tr("An error occurred while creating and opening the watch list file for writing"),
           QMessageBox::Ok, this);
       errorBox->exec();
       return false;
@@ -1159,8 +1164,8 @@ bool MemWatchWidget::saveWatchFile()
 
 bool MemWatchWidget::saveAsWatchFile()
 {
-  QString fileName = QFileDialog::getSaveFileName(this, "Save watch list", m_watchListFile,
-                                                  "Dolphin memory watches file (*.dmw)");
+  QString fileName = QFileDialog::getSaveFileName(this, tr("Save watch list"), m_watchListFile,
+                                                  tr("Dolphin memory watches file (*.dmw)"));
   if (fileName != "")
   {
     if (!fileName.endsWith(".dmw"))
@@ -1169,8 +1174,8 @@ bool MemWatchWidget::saveAsWatchFile()
     if (!watchFile.open(QIODevice::WriteOnly))
     {
       QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, "Error while creating file",
-          "An error occured while creating and opening the watch list file for writting",
+          QMessageBox::Critical, tr("Error while creating file"),
+          tr("An error occurred while creating and opening the watch list file for writing"),
           QMessageBox::Ok, this);
       errorBox->exec();
       return false;
@@ -1220,17 +1225,18 @@ void MemWatchWidget::importFromCTFile()
     if (!CTFile->exists())
     {
       QMessageBox* errorBox =
-          new QMessageBox(QMessageBox::Critical, QString("Error while opening file"),
-                          QString("The cheat table file " + CTFile->fileName() + " does not exist"),
+          new QMessageBox(QMessageBox::Critical, tr("Error while opening file"),
+                          tr("The cheat table file %1 does not exist").arg(CTFile->fileName()),
                           QMessageBox::Ok, this);
       errorBox->exec();
       return;
     }
     if (!CTFile->open(QIODevice::ReadOnly))
     {
-      QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, "Error while opening file",
-          "An error occured while opening the cheat table file for reading", QMessageBox::Ok, this);
+      QMessageBox* errorBox =
+          new QMessageBox(QMessageBox::Critical, tr("Error while opening file"),
+                          tr("An error occurred while opening the cheat table file for reading"),
+                          QMessageBox::Ok, this);
       errorBox->exec();
       return;
     }
@@ -1247,26 +1253,26 @@ void MemWatchWidget::importFromCTFile()
     if (parsingErrors.errorStr.isEmpty())
     {
       QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Information, "Import sucessfull",
-          "The Cheat Table was imported sucessfully without errors.", QMessageBox::Ok, this);
+          QMessageBox::Information, tr("Import successful"),
+          tr("The Cheat Table was imported successfully without errors."), QMessageBox::Ok, this);
       errorBox->exec();
     }
     else if (parsingErrors.isCritical)
     {
       QMessageBox* errorBox = new QMessageBox(
-          QMessageBox::Critical, "Import failed",
-          "The Cheat Table could not have been imported, here are the details of the error:\n\n" +
-              parsingErrors.errorStr,
+          QMessageBox::Critical, tr("Import failed"),
+          tr("The Cheat Table could not be imported, here are the details of the error:\n\n%1")
+              .arg(parsingErrors.errorStr),
           QMessageBox::Ok, this);
       errorBox->exec();
     }
     else
     {
       QMessageBox* errorBox =
-          new QMessageBox(QMessageBox::Warning, "Cheat table imported with errors",
-                          "The Cheat Table was imported with error(s), click \"Show Details...\" "
-                          "to see the error(s) detail(s) (you can right-click to select all the "
-                          "details and copy it to the clipboard)",
+          new QMessageBox(QMessageBox::Warning, tr("Cheat table imported with errors"),
+                          tr("The Cheat Table was imported with error(s), click \"Show "
+                             "Details...\" to see the error(s) detail(s) (you can right-click to "
+                             "select all the details and copy it to the clipboard)"),
                           QMessageBox::Ok, this);
       errorBox->setDetailedText(parsingErrors.errorStr);
       errorBox->exec();
@@ -1276,8 +1282,8 @@ void MemWatchWidget::importFromCTFile()
 
 void MemWatchWidget::exportWatchListAsCSV()
 {
-  QString fileName = QFileDialog::getSaveFileName(this, "Export Watch List", m_watchListFile,
-                                                  "Column separated values file (*.csv)");
+  QString fileName = QFileDialog::getSaveFileName(this, tr("Export Watch List"), m_watchListFile,
+                                                  tr("Comma separated values file (*.csv)"));
   if (fileName != "")
   {
     if (!fileName.endsWith(".csv"))
@@ -1286,8 +1292,9 @@ void MemWatchWidget::exportWatchListAsCSV()
     if (!csvFile.open(QIODevice::WriteOnly))
     {
       QMessageBox* errorBox =
-          new QMessageBox(QMessageBox::Critical, "Error while creating file",
-                          "An error occured while creating and opening the csv file for writting",
+          new QMessageBox(QMessageBox::Critical, tr("Error while creating file"),
+                          tr("An error occurred while creating and opening the csv file for "
+                             "writing"),
                           QMessageBox::Ok, this);
       errorBox->exec();
       return;
@@ -1304,8 +1311,8 @@ bool MemWatchWidget::warnIfUnsavedChanges()
   if (m_hasUnsavedChanges && m_watchModel->getRootNode()->hasChildren())
   {
     QMessageBox* questionBox = new QMessageBox(
-        QMessageBox::Question, "Unsaved changes",
-        "You have unsaved changes in the current watch list, do you want to save them?",
+        QMessageBox::Question, tr("Unsaved changes"),
+        tr("You have unsaved changes in the current watch list, do you want to save them?"),
         QMessageBox::Cancel | QMessageBox::No | QMessageBox::Yes, this);
     switch (questionBox->exec())
     {
