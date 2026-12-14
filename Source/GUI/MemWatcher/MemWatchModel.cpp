@@ -968,15 +968,15 @@ void MemWatchModel::removeNodeFromStructNodeMap(MemWatchTreeNode* node, bool all
       if (allEntries)
         names.append(m_structNodes.keys());
       else
-        names.append(node->getEntry()->getStructName());
+        names.append(curNode->getEntry()->getStructName());
 
       for (QString name : names)
       {
         if (name.isEmpty() || m_structNodes.isEmpty() || !m_structNodes.contains(name) ||
-            m_structNodes[name].isEmpty() || !m_structNodes[name].contains(node))
+            m_structNodes[name].isEmpty() || !m_structNodes[name].contains(curNode))
           continue;
 
-        m_structNodes[name].remove(m_structNodes[name].indexOf(node));
+        m_structNodes[name].remove(m_structNodes[name].indexOf(curNode));
         if (m_structNodes[name].isEmpty())
           m_structNodes.remove(name);
       }
