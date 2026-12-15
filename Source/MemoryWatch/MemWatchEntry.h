@@ -96,6 +96,7 @@ public:
   void writeToJson(QJsonObject& json) const;
 
 private:
+  Common::MemOperationReturnCode captureFreezeMemory();
   Common::MemOperationReturnCode resolveAndReadMemory();
   Common::MemOperationReturnCode writeMemoryToRAM(const char* memory, size_t size);
   u64 readInteger(const char* memory) const;

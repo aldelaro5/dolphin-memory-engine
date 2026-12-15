@@ -180,12 +180,7 @@ void MemWatchEntry::setLock(const bool doLock)
   m_lock = doLock;
   if (m_lock)
   {
-    if (readMemoryFromRAM() == Common::MemOperationReturnCode::OK)
-    {
-      m_freezeMemSize = getSizeForType(m_type, m_length);
-      m_freezeMemory = new char[m_freezeMemSize];
-      std::memcpy(m_freezeMemory, m_memory, m_freezeMemSize);
-    }
+    captureFreezeMemory();
   }
   else if (m_freezeMemory != nullptr)
   {
@@ -419,8 +414,24 @@ void MemWatchEntry::addOffset(const int offset)
   m_pointerOffsets.push_back(offset);
 }
 
+Common::MemOperationReturnCode MemWatchEntry::captureFreezeMemory()
+{
+  const Common::MemOperationReturnCode readCode = readMemoryFromRAM();
+  if (readCode != Common::MemOperationReturnCode::OK)
+    return readCode;
+  delete[] m_freezeMemory;
+  m_freezeMemSize = getSizeForType(m_type, m_length);
+  m_freezeMemory = new char[m_freezeMemSize];
+  std::memcpy(m_freezeMemory, m_memory, m_freezeMemSize);
+  return readCode;
+}
+
 Common::MemOperationReturnCode MemWatchEntry::freeze()
 {
+  // The value couldn't be read when locked, e.g. the pointer was invalid
+  if (m_freezeMemory == nullptr)
+    return captureFreezeMemory();
+
   if (isBitfield())
   {
     const Common::MemOperationReturnCode readCode = readMemoryFromRAM();
