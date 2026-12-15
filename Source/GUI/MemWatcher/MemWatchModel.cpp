@@ -1108,6 +1108,9 @@ void MemWatchModel::expandArrayNode(MemWatchTreeNode* node)
   for (MemWatchTreeNode* child : node->getChildren())
     deleteNode(getIndexFromTreeNode(child));
 
+  if (node->getEntry()->getContainerEntry() == nullptr)
+    return;
+
   std::vector<MemWatchTreeNode*> childNodes{};
   for (size_t i = 0; i < node->getEntry()->getContainerCount(); i++)
   {
@@ -1269,6 +1272,8 @@ void MemWatchModel::updateArrayAddresses(MemWatchTreeNode* node)
   QVector<MemWatchTreeNode*> children = node->getChildren();
 
   MemWatchEntry* containerEntry = node->getEntry()->getContainerEntry();
+  if (containerEntry == nullptr)
+    return;
   u32 entrySize = getTotalContainerLength(containerEntry);
 
   for (int i = 0; i < children.count(); i++)

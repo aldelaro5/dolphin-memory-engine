@@ -4,6 +4,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QVBoxLayout>
 
 #include "../../GUICommon.h"
@@ -145,6 +146,12 @@ MemWatchEntry* DlgChangeType::getContainerEntry()
 
 void DlgChangeType::accept()
 {
+  if (static_cast<Common::MemType>(m_cmbTypes->currentIndex()) == Common::MemType::type_array &&
+      m_containerEntry == nullptr)
+  {
+    QMessageBox::critical(this, tr("Invalid Array Type"), tr("Must define the array contents"));
+    return;
+  }
   m_typeIndex = m_cmbTypes->currentIndex();
   m_length = m_spnLength->value();
   m_containerCount = m_spnContainerCount->value();
