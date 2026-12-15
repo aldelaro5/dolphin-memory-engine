@@ -28,6 +28,11 @@ DlgChangeType::DlgChangeType(QWidget* parent, const int typeIndex, const size_t 
     m_containerEntry = new MemWatchEntry(containerEntry);
 }
 
+DlgChangeType::~DlgChangeType()
+{
+  delete m_containerEntry;
+}
+
 void DlgChangeType::initialiseWidgets()
 {
   m_cmbTypes = new QComboBox(this);

@@ -13,6 +13,7 @@ class DlgChangeType : public QDialog
 public:
   DlgChangeType(QWidget* parent, int typeIndex, size_t length, QVector<QString> structNames,
                 QString curStructName, size_t containerCount, MemWatchEntry* containerEntry);
+  ~DlgChangeType() override;
   int getTypeIndex() const;
   size_t getLength() const;
   QString getStructName() const;
