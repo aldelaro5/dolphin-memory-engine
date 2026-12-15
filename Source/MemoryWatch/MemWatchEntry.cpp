@@ -165,6 +165,10 @@ void MemWatchEntry::setTypeAndLength(const Common::MemType type, const size_t le
     delete[] m_memory;
     m_memory = new char[newSize];
     std::fill(m_memory, m_memory + newSize, 0);
+    // freeze() captures it again at the new size
+    delete[] m_freezeMemory;
+    m_freezeMemory = nullptr;
+    m_freezeMemSize = 0;
   }
 }
 
@@ -755,8 +759,8 @@ Common::MemOperationReturnCode MemWatchEntry::writeMemoryFromString(const std::s
   writeReturn = writeMemoryToRAM(buffer, sizeToWrite);
   if (writeReturn == Common::MemOperationReturnCode::OK)
   {
-    if (m_lock)
-      std::memcpy(m_freezeMemory, buffer, m_freezeMemSize);
+    if (m_lock && m_freezeMemory != nullptr)
+      std::memcpy(m_freezeMemory, buffer, std::min(sizeToWrite, m_freezeMemSize));
   }
   delete[] buffer;
   return writeReturn;
