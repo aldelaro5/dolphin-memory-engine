@@ -432,7 +432,8 @@ char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLen
       returnCode = MemOperationReturnCode::inputTooLong;
       return buffer;
     }
-    std::memcpy(buffer, inputString.data(), length);
+    std::memcpy(buffer, inputString.data(), inputString.length());
+    std::fill(buffer + inputString.length(), buffer + length, '\0');
     actualLength = length;
     break;
   }
