@@ -322,14 +322,10 @@ void MemWatchModel::deleteNode(const QModelIndex& index)
 
     int toDeleteRow = toDelete->getRow();
 
+    // Removing a row also removes its descendants; nesting beginRemoveRows() isn't supported
     beginRemoveRows(index.parent(), toDeleteRow, toDeleteRow);
-    bool removeChildren = (toDelete->isGroup() && toDelete->hasChildren());
-    if (removeChildren)
-      beginRemoveRows(index, 0, toDelete->childrenCount() - 1);
     toDelete->getParent()->removeChild(toDeleteRow);
     delete toDelete;
-    if (removeChildren)
-      endRemoveRows();
     endRemoveRows();
   }
 }
