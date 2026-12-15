@@ -55,6 +55,12 @@ protected:
     QTreeView::dataChanged(topLeft, bottomRight, roles);
   }
 };
+
+// Container children can be rebuilt while a menu or dialog is open
+MemWatchEntry* getLiveEntry(const QPersistentModelIndex& index)
+{
+  return index.isValid() ? MemWatchModel::getEntryFromIndex(index) : nullptr;
+}
 }  // namespace
 
 MemWatchWidget::MemWatchWidget(QWidget* parent) : QWidget(parent)
@@ -165,6 +171,7 @@ void MemWatchWidget::makeLayouts()
 void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
 {
   QModelIndex index = m_watchView->indexAt(pos);
+  const QPersistentModelIndex persistentIndex{index};
   QMenu* contextMenu = new QMenu(this);
   MemWatchTreeNode* node = nullptr;
   if (index != QModelIndex())
@@ -180,8 +187,12 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
       {
         QMenu* memViewerSubMenu = contextMenu->addMenu(tr("Browse &memory at"));
         QAction* showPointerInViewer = new QAction(tr("The &pointer address..."), this);
-        connect(showPointerInViewer, &QAction::triggered, this,
-                [this, entry] { emit goToAddressInViewer(entry->getConsoleAddress()); });
+        connect(showPointerInViewer, &QAction::triggered, this, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
+          emit goToAddressInViewer(entry->getConsoleAddress());
+        });
         memViewerSubMenu->addAction(showPointerInViewer);
         for (int i{0}; i < static_cast<int>(entry->getPointerLevel()); ++i)
         {
@@ -190,21 +201,32 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
             break;
           QAction* showAddressOfPathInViewer = new QAction(
               tr("The pointed address at &level %1...").arg(QString::number(i + 1)), this);
-          connect(showAddressOfPathInViewer, &QAction::triggered, this, [this, entry, i] {
+          connect(showAddressOfPathInViewer, &QAction::triggered, this, [this, persistentIndex, i] {
+            MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+            if (!entry)
+              return;
             emit goToAddressInViewer(entry->getAddressForPointerLevel(i + 1));
           });
           memViewerSubMenu->addAction(showAddressOfPathInViewer);
         }
 
         QAction* showInViewer = new QAction(tr("Browse memory at this &address..."), this);
-        connect(showInViewer, &QAction::triggered, this,
-                [this, entry] { emit goToAddressInViewer(entry->getConsoleAddress()); });
+        connect(showInViewer, &QAction::triggered, this, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
+          emit goToAddressInViewer(entry->getConsoleAddress());
+        });
       }
       else
       {
         QAction* showInViewer = new QAction(tr("Browse memory at this &address..."), this);
-        connect(showInViewer, &QAction::triggered, this,
-                [this, entry] { emit goToAddressInViewer(entry->getConsoleAddress()); });
+        connect(showInViewer, &QAction::triggered, this, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
+          emit goToAddressInViewer(entry->getConsoleAddress());
+        });
 
         contextMenu->addAction(showInViewer);
       }
@@ -217,15 +239,30 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
         QAction* viewOct = new QAction(tr("View as &Octal"), this);
         QAction* viewBin = new QAction(tr("View as &Binary"), this);
 
-        connect(viewDec, &QAction::triggered, m_watchModel,
-                [this, entry] { setSelectedWatchesBase(entry, Common::MemBase::base_decimal); });
-        connect(viewHex, &QAction::triggered, m_watchModel, [this, entry] {
+        connect(viewDec, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
+          setSelectedWatchesBase(entry, Common::MemBase::base_decimal);
+        });
+        connect(viewHex, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
           setSelectedWatchesBase(entry, Common::MemBase::base_hexadecimal);
         });
-        connect(viewOct, &QAction::triggered, m_watchModel,
-                [this, entry] { setSelectedWatchesBase(entry, Common::MemBase::base_octal); });
-        connect(viewBin, &QAction::triggered, m_watchModel,
-                [this, entry] { setSelectedWatchesBase(entry, Common::MemBase::base_binary); });
+        connect(viewOct, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
+          setSelectedWatchesBase(entry, Common::MemBase::base_octal);
+        });
+        connect(viewBin, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
+          setSelectedWatchesBase(entry, Common::MemBase::base_binary);
+        });
 
         contextMenu->addAction(viewDec);
         contextMenu->addAction(viewHex);
@@ -242,11 +279,17 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
           QAction* viewSigned = new QAction(tr("View as &Signed"), this);
           QAction* viewUnsigned = new QAction(tr("View as &Unsigned"), this);
 
-          connect(viewSigned, &QAction::triggered, m_watchModel, [this, entry] {
+          connect(viewSigned, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+            MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+            if (!entry)
+              return;
             entry->setSignedUnsigned(false);
             m_hasUnsavedChanges = true;
           });
-          connect(viewUnsigned, &QAction::triggered, m_watchModel, [this, entry] {
+          connect(viewUnsigned, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+            MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+            if (!entry)
+              return;
             entry->setSignedUnsigned(true);
             m_hasUnsavedChanges = true;
           });
@@ -275,11 +318,17 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
         QAction* b_absolute = new QAction(tr("Branch type &Absolute"), this);
         QAction* b_relative = new QAction(tr("Branch type &Relative"), this);
 
-        connect(b_absolute, &QAction::triggered, m_watchModel, [this, entry] {
+        connect(b_absolute, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
           entry->setBranchType(true);
           m_hasUnsavedChanges = true;
         });
-        connect(b_relative, &QAction::triggered, m_watchModel, [this, entry] {
+        connect(b_relative, &QAction::triggered, m_watchModel, [this, persistentIndex] {
+          MemWatchEntry* const entry{getLiveEntry(persistentIndex)};
+          if (!entry)
+            return;
           entry->setBranchType(false);
           m_hasUnsavedChanges = true;
         });
@@ -301,8 +350,10 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
       if (!GUICommon::isContainerType(entry->getType()))
       {
         QAction* const editValue{new QAction(tr("Edit Value"), this)};
-        connect(editValue, &QAction::triggered, this,
-                [this, index]() { m_watchView->edit(index); });
+        connect(editValue, &QAction::triggered, this, [this, persistentIndex]() {
+          if (persistentIndex.isValid())
+            m_watchView->edit(persistentIndex);
+        });
         contextMenu->addAction(editValue);
         const MemWatchTreeNode* const parentNode{node->getParent()};
         if (MemWatchEntry::typeSupportsBitfield(entry->getType()) && !entry->isBitfield() &&
@@ -310,14 +361,17 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
              parentNode->isGroup()))
         {
           QAction* const splitBits{new QAction(tr("Split into &Bits"), this)};
-          connect(splitBits, &QAction::triggered, this,
-                  [this, index]() { onSplitIntoBits(index); });
+          connect(splitBits, &QAction::triggered, this, [this, persistentIndex]() {
+            if (persistentIndex.isValid())
+              onSplitIntoBits(persistentIndex);
+          });
           contextMenu->addAction(splitBits);
         }
         if (MemWatchEntry::typeSupportsFormula(entry->getType()))
         {
           QAction* const setFormula{new QAction(tr("Set &Formula..."), this)};
-          connect(setFormula, &QAction::triggered, this, [this, entry]() { onSetFormula(entry); });
+          connect(setFormula, &QAction::triggered, this,
+                  [this, persistentIndex]() { onSetFormula(persistentIndex); });
           contextMenu->addAction(setFormula);
         }
         contextMenu->addSeparator();
@@ -407,7 +461,8 @@ void MemWatchWidget::onMemWatchContextMenuRequested(const QPoint& pos)
   }
 
   QAction* paste = new QAction(tr("&Paste"), this);
-  connect(paste, &QAction::triggered, this, [this, index] { pasteWatchFromClipBoard(index); });
+  connect(paste, &QAction::triggered, this,
+          [this, persistentIndex] { pasteWatchFromClipBoard(persistentIndex); });
   contextMenu->addAction(paste);
 
   QAction* deleteSelection = new QAction(tr("&Delete"), this);
@@ -731,9 +786,12 @@ void MemWatchWidget::onSplitIntoBits(const QModelIndex& index)
   m_hasUnsavedChanges = true;
 }
 
-void MemWatchWidget::onSetFormula(MemWatchEntry* const entry)
+void MemWatchWidget::onSetFormula(const QPersistentModelIndex& index)
 {
-  QString formula = entry->getFormula();
+  const MemWatchEntry* const initialEntry{getLiveEntry(index)};
+  if (initialEntry == nullptr)
+    return;
+  QString formula = initialEntry->getFormula();
   while (true)
   {
     bool ok{};
@@ -752,6 +810,9 @@ void MemWatchWidget::onSetFormula(MemWatchEntry* const entry)
         this, tr("Invalid formula"),
         tr("The formula could not be understood: %1").arg(QString::fromStdString(error)));
   }
+  MemWatchEntry* const entry{getLiveEntry(index)};
+  if (entry == nullptr)
+    return;
   entry->setFormula(formula);
   m_hasUnsavedChanges = true;
 }
