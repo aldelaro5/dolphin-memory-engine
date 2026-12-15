@@ -1,5 +1,6 @@
 #include "MemoryScanner.h"
 
+#include <memory>
 #include <string_view>
 
 #include "../Common/CommonUtils.h"
@@ -16,7 +17,7 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
                                                      const std::string& searchTerm1,
                                                      const std::string& searchTerm2)
 {
-  m_scanRAMCache = nullptr;
+  delete[] m_scanRAMCache;
   u32 ramSize = static_cast<u32>(DolphinComm::DolphinAccessor::getRAMTotalSize());
   m_scanRAMCache = new char[ramSize];
   DolphinComm::DolphinAccessor::readEntireRAM(m_scanRAMCache);
@@ -81,31 +82,30 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
     termMaxLength = ramSize;
 
   std::vector<u8> wildcardMask;
-  char* memoryToCompare1 = Common::formatStringToMemory(
+  const std::unique_ptr<char[]> memoryToCompare1Buffer{Common::formatStringToMemory(
       scanReturn, termActualLength, searchTerm1, m_memBase, m_memType, termMaxLength, 0,
-      m_memType == Common::MemType::type_byteArray ? &wildcardMask : nullptr);
+      m_memType == Common::MemType::type_byteArray ? &wildcardMask : nullptr)};
   if (scanReturn != Common::MemOperationReturnCode::OK)
   {
-    delete[] memoryToCompare1;
     delete[] m_scanRAMCache;
     m_scanRAMCache = nullptr;
     return scanReturn;
   }
 
-  char* memoryToCompare2 = nullptr;
+  std::unique_ptr<char[]> memoryToCompare2Buffer;
   if (filter == ScanFilter::between)
   {
-    memoryToCompare2 = Common::formatStringToMemory(scanReturn, termActualLength, searchTerm2,
-                                                    m_memBase, m_memType, ramSize);
+    memoryToCompare2Buffer.reset(Common::formatStringToMemory(
+        scanReturn, termActualLength, searchTerm2, m_memBase, m_memType, ramSize));
     if (scanReturn != Common::MemOperationReturnCode::OK)
     {
-      delete[] memoryToCompare1;
-      delete[] memoryToCompare2;
       delete[] m_scanRAMCache;
       m_scanRAMCache = nullptr;
       return scanReturn;
     }
   }
+  const char* const memoryToCompare1{memoryToCompare1Buffer.get()};
+  const char* const memoryToCompare2{memoryToCompare2Buffer.get()};
 
   // in the case of PPC instructions, we don't want to grab this same information per address check,
   // so we do it once here and use it everywhere else
@@ -142,8 +142,8 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
 
   m_memSize = Common::getSizeForType(m_memType, termActualLength);
 
-  char* noOffset = new char[m_memSize];
-  std::memset(noOffset, 0, m_memSize);
+  const std::unique_ptr<char[]> noOffsetBuffer{new char[m_memSize]()};
+  const char* const noOffset{noOffsetBuffer.get()};
 
   int increment = m_enforceMemAlignment ? Common::getNbrBytesAlignmentForType(m_memType) : 1;
 
@@ -280,9 +280,6 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
       m_resultsConsoleAddr.push_back(cur_address);
     }
   }
-  delete[] noOffset;
-  delete[] memoryToCompare1;
-  delete[] memoryToCompare2;
   m_resultCount = m_resultsConsoleAddr.size();
   m_scanStarted = true;
   return Common::MemOperationReturnCode::OK;
@@ -292,10 +289,9 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
                                                     const std::string& searchTerm1,
                                                     const std::string& searchTerm2)
 {
-  char* newerRAMCache = nullptr;
   u32 ramSize = static_cast<u32>(DolphinComm::DolphinAccessor::getRAMTotalSize());
-  newerRAMCache = new char[ramSize];
-  DolphinComm::DolphinAccessor::readEntireRAM(newerRAMCache);
+  std::unique_ptr<char[]> newerRAMCache{new char[ramSize]};
+  DolphinComm::DolphinAccessor::readEntireRAM(newerRAMCache.get());
 
   Common::MemOperationReturnCode scanReturn = Common::MemOperationReturnCode::OK;
   size_t termActualLength = 0;
@@ -308,31 +304,31 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     // Have no restriction on the length for the rest
     termMaxLength = ramSize;
 
-  char* memoryToCompare1 = nullptr;
+  std::unique_ptr<char[]> memoryToCompare1;
   std::vector<u8> wildcardMask;
   if (filter != ScanFilter::increased && filter != ScanFilter::decreased &&
       filter != ScanFilter::changed && filter != ScanFilter::unchanged)
   {
-    memoryToCompare1 = Common::formatStringToMemory(
+    memoryToCompare1.reset(Common::formatStringToMemory(
         scanReturn, termActualLength, searchTerm1, m_memBase, m_memType, termMaxLength, 0,
-        m_memType == Common::MemType::type_byteArray ? &wildcardMask : nullptr);
+        m_memType == Common::MemType::type_byteArray ? &wildcardMask : nullptr));
     if (scanReturn != Common::MemOperationReturnCode::OK)
       return scanReturn;
   }
 
-  char* memoryToCompare2 = nullptr;
+  std::unique_ptr<char[]> memoryToCompare2;
   if (filter == ScanFilter::between)
   {
-    memoryToCompare2 = Common::formatStringToMemory(scanReturn, termActualLength, searchTerm2,
-                                                    m_memBase, m_memType, ramSize);
+    memoryToCompare2.reset(Common::formatStringToMemory(scanReturn, termActualLength, searchTerm2,
+                                                        m_memBase, m_memType, ramSize));
     if (scanReturn != Common::MemOperationReturnCode::OK)
       return scanReturn;
   }
 
   m_memSize = Common::getSizeForType(m_memType, termActualLength);
 
-  char* noOffset = new char[m_memSize];
-  std::memset(noOffset, 0, m_memSize);
+  const std::unique_ptr<char[]> noOffsetBuffer{new char[m_memSize]()};
+  const char* const noOffset{noOffsetBuffer.get()};
 
   std::vector<u32> newerResults = std::vector<u32>();
   bool aramAccessible = DolphinComm::DolphinAccessor::isARAMAccessible();
@@ -346,8 +342,8 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     int increment = m_enforceMemAlignment ? Common::getNbrBytesAlignmentForType(m_memType) : 1;
     for (u32 i = 0; i < (ramSize - m_memSize); i += increment)
     {
-      if (isHitNextScan(filter, memoryToCompare1, memoryToCompare2, noOffset, newerRAMCache,
-                        m_memSize, i, wildcardMask))
+      if (isHitNextScan(filter, memoryToCompare1.get(), memoryToCompare2.get(), noOffset,
+                        newerRAMCache.get(), m_memSize, i, wildcardMask))
       {
         u32 offset = Common::cacheIndexToOffset(i, aramAccessible);
         newerResults.push_back(Common::offsetToDolphinAddr(offset, aramAccessible));
@@ -360,15 +356,13 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     {
       u32 offset = Common::dolphinAddrToOffset(i, aramAccessible);
       u32 ramIndex = Common::offsetToCacheIndex(offset, aramAccessible);
-      if (isHitNextScan(filter, memoryToCompare1, memoryToCompare2, noOffset, newerRAMCache,
-                        m_memSize, ramIndex, wildcardMask))
+      if (isHitNextScan(filter, memoryToCompare1.get(), memoryToCompare2.get(), noOffset,
+                        newerRAMCache.get(), m_memSize, ramIndex, wildcardMask))
       {
         newerResults.push_back(i);
       }
     }
   }
-
-  delete[] noOffset;
 
   m_UndoStack.push({m_resultsConsoleAddr, wasUninitialized});
   m_undoCount = m_UndoStack.size();
@@ -377,8 +371,7 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
   std::swap(m_resultsConsoleAddr, newerResults);
 
   delete[] m_scanRAMCache;
-  m_scanRAMCache = nullptr;
-  m_scanRAMCache = newerRAMCache;
+  m_scanRAMCache = newerRAMCache.release();
   m_resultCount = m_resultsConsoleAddr.size();
   return Common::MemOperationReturnCode::OK;
 }
