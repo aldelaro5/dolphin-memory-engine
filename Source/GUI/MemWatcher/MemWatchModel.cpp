@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QMimeData>
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <limits>
@@ -1242,23 +1243,18 @@ void MemWatchModel::updateStructAddresses(MemWatchTreeNode* node)
 
   StructDef* def = m_structDefMap[node->getEntry()->getStructName()];
 
-  if (node->isExpanded())
-    updateStructNode(node);
-  else if (!node->getEntry()->hasAddressChanged())
-    return;
-  else
-  {
-    u32 addr = node->getEntry()->getActualAddress();
-    node->getEntry()->updateActualAddress(addr);
-    QVector<FieldDef*> fields = def->getFields();
-    QVector<MemWatchTreeNode*> children = node->getChildren();
+  // Moving the children in place keeps them alive, unlike rebuilding them with updateStructNode()
+  u32 addr = node->getEntry()->getActualAddress();
+  node->getEntry()->updateActualAddress(addr);
+  QVector<FieldDef*> fields = def->getFields();
+  QVector<MemWatchTreeNode*> children = node->getChildren();
 
-    for (int i = 0; i < children.count(); ++i)
-    {
-      children[i]->getEntry()->setConsoleAddress(addr + fields[i]->getOffset());
-      if (GUICommon::isContainerType(children[i]->getEntry()->getType()))
-        updateContainerAddresses(children[i]);
-    }
+  const int count{static_cast<int>(std::min(children.count(), fields.count()))};
+  for (int i = 0; i < count; ++i)
+  {
+    children[i]->getEntry()->setConsoleAddress(addr + fields[i]->getOffset());
+    if (GUICommon::isContainerType(children[i]->getEntry()->getType()))
+      updateContainerAddresses(children[i]);
   }
 }
 
