@@ -179,6 +179,7 @@ private:
   size_t m_undoCount = 0;
   bool m_wasUnknownInitialValue = false;
   char* m_scanRAMCache = nullptr;
+  size_t m_scanRAMCacheSize = 0;
   bool m_scanStarted = false;
 
   struct MemScannerUndoAction

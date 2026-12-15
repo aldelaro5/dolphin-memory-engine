@@ -20,6 +20,7 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
   delete[] m_scanRAMCache;
   u32 ramSize = static_cast<u32>(DolphinComm::DolphinAccessor::getRAMTotalSize());
   m_scanRAMCache = new char[ramSize];
+  m_scanRAMCacheSize = ramSize;
   DolphinComm::DolphinAccessor::readEntireRAM(m_scanRAMCache);
 
   u32 beginA = m_searchInRangeBegin ? m_beginSearchRange : 0;
@@ -372,6 +373,7 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
 
   delete[] m_scanRAMCache;
   m_scanRAMCache = newerRAMCache.release();
+  m_scanRAMCacheSize = ramSize;
   m_resultCount = m_resultsConsoleAddr.size();
   return Common::MemOperationReturnCode::OK;
 }
@@ -657,7 +659,11 @@ std::string MemScanner::getFormattedScannedValueAt(const int index) const
   bool aramAccessible = DolphinComm::DolphinAccessor::isARAMAccessible();
   u32 offset = Common::dolphinAddrToOffset(m_resultsConsoleAddr.at(index), aramAccessible);
   u32 ramIndex = Common::offsetToCacheIndex(offset, aramAccessible);
-  const size_t length{m_memType == Common::MemType::type_string ? ~0ULL : m_memSize};
+  if (ramIndex >= m_scanRAMCacheSize)
+    return {};
+  // Strings show up to their terminator, which may be missing before the end of the cache
+  const size_t length{m_memType == Common::MemType::type_string ? m_scanRAMCacheSize - ramIndex :
+                                                                  m_memSize};
   return Common::formatMemoryToString(&m_scanRAMCache[ramIndex], m_memType, length, m_memBase,
                                       !m_memIsSigned, Common::shouldBeBSwappedForType(m_memType),
                                       m_branchIsAbsolute ? m_resultsConsoleAddr.at(index) : 0);
