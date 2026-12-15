@@ -44,7 +44,9 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
       u32 alignedBeginA =
           beginA + ((alignmentDivision - (beginA % alignmentDivision)) % alignmentDivision);
 
-      for (u32 i = alignedBeginA; i < endA - m_memSize; i += alignmentDivision)
+      // Unsigned, so a range smaller than the type would wrap around
+      const u32 endSearch{endA > m_memSize ? endA - static_cast<u32>(m_memSize) : 0};
+      for (u32 i = alignedBeginA; i < endSearch; i += alignmentDivision)
       {
         m_resultsConsoleAddr.push_back(
             Common::offsetToDolphinAddr(Common::cacheIndexToOffset(i, aram), aram));
@@ -146,7 +148,7 @@ Common::MemOperationReturnCode MemScanner::firstScan(const MemScanner::ScanFilte
   int increment = m_enforceMemAlignment ? Common::getNbrBytesAlignmentForType(m_memType) : 1;
 
   u32 beginSearch = beginA;
-  u32 endSearch = endA - static_cast<u32>(m_memSize);
+  u32 endSearch = endA > m_memSize ? endA - static_cast<u32>(m_memSize) : 0;
 
   for (u32 i = beginSearch; i < endSearch; i += increment)
   {
