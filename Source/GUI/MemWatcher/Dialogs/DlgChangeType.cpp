@@ -104,12 +104,14 @@ void DlgChangeType::makeLayouts()
 
 void DlgChangeType::onSetupContainerContents()
 {
-  MemWatchEntry* curEntry = m_containerEntry;
-  bool isNewEntry = curEntry == nullptr;
+  // The dialog owns and deletes what it is given, even when cancelled
+  const bool isNewEntry = m_containerEntry == nullptr;
+  MemWatchEntry* const curEntry = isNewEntry ? nullptr : new MemWatchEntry(m_containerEntry);
 
   DlgAddWatchEntry dlg(isNewEntry, curEntry, m_structNames, this, true, m_curArrayDepth + 1);
   if (dlg.exec() == QDialog::Accepted)
   {
+    delete m_containerEntry;
     m_containerEntry = dlg.stealEntry();
   }
 }
