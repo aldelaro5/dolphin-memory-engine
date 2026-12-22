@@ -460,14 +460,14 @@ void StructDetailModel::updateFieldsWithNewLength()
   else
   {
     int field_count = static_cast<int>(m_fields.count());
-    for (int i = field_count - 1; i >= 0; --i)
-    {
-      if (m_fields[i]->getOffset() + m_fields[i]->getFieldSize() > new_length)
-        continue;
-      removeFields(i, field_count - i);
-      break;
-    }
-    u32 cur_length = m_fields.last()->getOffset() + m_fields.last()->getFieldSize();
+    int start = field_count;
+    while (start > 0 &&
+           m_fields[start - 1]->getOffset() + m_fields[start - 1]->getFieldSize() > new_length)
+      --start;
+    removeFields(start, field_count - start);
+    u32 cur_length = 0;
+    if (!m_fields.isEmpty())
+      cur_length = m_fields.last()->getOffset() + m_fields.last()->getFieldSize();
     if (cur_length < new_length)
     {
       addPaddingFields(new_length - cur_length);
