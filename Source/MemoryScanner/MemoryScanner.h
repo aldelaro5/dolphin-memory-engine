@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <stack>
 #include <string>
 #include <type_traits>
@@ -185,7 +186,11 @@ private:
   struct MemScannerUndoAction
   {
     std::vector<u32> data;
-    bool wasUnknownInitialState = false;
+    bool wasUnknownInitialState;
+    size_t memSize;
+    std::vector<char> scannedValues;
+    std::unique_ptr<char[]> scanRAMCache;
+    size_t scanRAMCacheSize;
   };
   std::stack<MemScannerUndoAction> m_UndoStack;
   std::vector<u32> m_resultsConsoleAddr;

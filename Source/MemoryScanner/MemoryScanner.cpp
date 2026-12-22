@@ -326,6 +326,7 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
       return scanReturn;
   }
 
+  const size_t previousMemSize{m_memSize};
   m_memSize = Common::getSizeForType(m_memType, termActualLength);
 
   const std::unique_ptr<char[]> noOffsetBuffer{new char[m_memSize]()};
@@ -365,13 +366,34 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     }
   }
 
-  m_UndoStack.push({m_resultsConsoleAddr, wasUninitialized});
+  MemScannerUndoAction undoAction{};
+  undoAction.wasUnknownInitialState = wasUninitialized;
+  undoAction.memSize = previousMemSize;
+  if (wasUninitialized)
+  {
+    undoAction.scanRAMCache.reset(m_scanRAMCache);
+    undoAction.scanRAMCacheSize = m_scanRAMCacheSize;
+  }
+  else
+  {
+    undoAction.scannedValues.resize(m_resultsConsoleAddr.size() * previousMemSize);
+    char* value{undoAction.scannedValues.data()};
+    for (const u32 address : m_resultsConsoleAddr)
+    {
+      const u32 ramIndex{Common::offsetToCacheIndex(
+          Common::dolphinAddrToOffset(address, aramAccessible), aramAccessible)};
+      if (ramIndex + previousMemSize <= m_scanRAMCacheSize)
+        std::memcpy(value, &m_scanRAMCache[ramIndex], previousMemSize);
+      value += previousMemSize;
+    }
+    delete[] m_scanRAMCache;
+  }
+  undoAction.data = std::move(m_resultsConsoleAddr);
+  m_UndoStack.push(std::move(undoAction));
   m_undoCount = m_UndoStack.size();
 
-  m_resultsConsoleAddr.clear();
-  std::swap(m_resultsConsoleAddr, newerResults);
+  m_resultsConsoleAddr = std::move(newerResults);
 
-  delete[] m_scanRAMCache;
   m_scanRAMCache = newerRAMCache.release();
   m_scanRAMCacheSize = ramSize;
   m_resultCount = m_resultsConsoleAddr.size();
@@ -708,22 +730,39 @@ bool MemScanner::undoScan()
 {
   if (m_undoCount > 0)
   {
-    m_resultsConsoleAddr = m_UndoStack.top().data;
-    m_resultCount = m_resultsConsoleAddr.size();
-    bool wasUninitialzed = m_UndoStack.top().wasUnknownInitialState;
-
+    MemScannerUndoAction undoAction{std::move(m_UndoStack.top())};
     m_UndoStack.pop();
     m_undoCount = m_UndoStack.size();
 
-    if (wasUninitialzed)
+    m_resultsConsoleAddr = std::move(undoAction.data);
+    m_resultCount = m_resultsConsoleAddr.size();
+    m_memSize = undoAction.memSize;
+
+    if (undoAction.wasUnknownInitialState)
     {
+      delete[] m_scanRAMCache;
+      m_scanRAMCache = undoAction.scanRAMCache.release();
+      m_scanRAMCacheSize = undoAction.scanRAMCacheSize;
+
       u32 ramSize = static_cast<u32>(DolphinComm::DolphinAccessor::getRAMTotalSize());
       int alignementDivision =
           m_enforceMemAlignment ? Common::getNbrBytesAlignmentForType(m_memType) : 1;
       m_resultCount = ((ramSize / alignementDivision) -
                        Common::getSizeForType(m_memType, static_cast<size_t>(1)));
       m_wasUnknownInitialValue = true;
-      m_memSize = 1;
+    }
+    else
+    {
+      const bool aramAccessible{DolphinComm::DolphinAccessor::isARAMAccessible()};
+      const char* value{undoAction.scannedValues.data()};
+      for (const u32 address : m_resultsConsoleAddr)
+      {
+        const u32 ramIndex{Common::offsetToCacheIndex(
+            Common::dolphinAddrToOffset(address, aramAccessible), aramAccessible)};
+        if (ramIndex + m_memSize <= m_scanRAMCacheSize)
+          std::memcpy(&m_scanRAMCache[ramIndex], value, m_memSize);
+        value += m_memSize;
+      }
     }
 
     return true;
