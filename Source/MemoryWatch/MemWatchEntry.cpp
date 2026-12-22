@@ -840,10 +840,13 @@ void MemWatchEntry::writeToJson(QJsonObject& json) const
     json["structName"] = getStructName();
   else if (getType() == Common::MemType::type_array)
   {
-    QJsonObject containerEntryJson{};
-    getContainerEntry()->writeToJson(containerEntryJson);
-    json["containerEntry"] = containerEntryJson;
-    json["containerCount"] = static_cast<double>(getContainerCount());
+    if (getContainerEntry() != nullptr)
+    {
+      QJsonObject containerEntryJson{};
+      getContainerEntry()->writeToJson(containerEntryJson);
+      json["containerEntry"] = containerEntryJson;
+      json["containerCount"] = static_cast<double>(getContainerCount());
+    }
     if (m_countEntry != nullptr)
     {
       QJsonObject countEntryJson{};

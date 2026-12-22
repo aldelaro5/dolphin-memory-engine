@@ -460,6 +460,14 @@ char* formatStringToMemory(MemOperationReturnCode& returnCode, size_t& actualLen
       next.clear();
     }
 
+    if (bytes.empty())
+    {
+      delete[] buffer;
+      buffer = nullptr;
+      returnCode = MemOperationReturnCode::invalidInput;
+      return buffer;
+    }
+
     if (bytes.size() > length)
     {
       delete[] buffer;
@@ -804,7 +812,8 @@ std::string formatMemoryToString(const char* memory, const MemType type, const s
     }
     std::string str = ss.str();
     // Remove the space at the end
-    str.pop_back();
+    if (!str.empty())
+      str.pop_back();
     return str;
   }
   case Common::MemType::type_ppc:

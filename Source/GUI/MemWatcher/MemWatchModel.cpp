@@ -171,6 +171,7 @@ bool MemWatchModel::freezeNodeValueRecursive(MemWatchTreeNode* node, bool writeS
 void MemWatchModel::changeType(const QModelIndex& index, Common::MemType type, size_t length)
 {
   MemWatchEntry* entry = getEntryFromIndex(index);
+  removeNodeFromStructNodeMap(getTreeNodeFromIndex(index), true);
   entry->setTypeAndLength(type, length);
   if (GUICommon::isContainerType(entry->getType()))
   {
@@ -286,17 +287,19 @@ void MemWatchModel::editEntry(MemWatchEntry* entry, const QModelIndex& index)
     collapseContainerNode(node);
   }
 
+  removeNodeFromStructNodeMap(node, true);
   node->setEntry(entry);
   emit dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(columnCount({}) - 1));
 
   if (GUICommon::isContainerType(entry->getType()))
   {
-    if (!oldIsContainer)
+    if (entry->getType() == Common::MemType::type_struct)
     {
-      if (entry->getType() == Common::MemType::type_struct)
-        setupStructNode(node);
-      else if (entry->getType() == Common::MemType::type_array)
-        setupArrayNode(node);
+      setupStructNode(node);
+    }
+    else if (!oldIsContainer)
+    {
+      setupArrayNode(node);
     }
     else if (node->isExpanded())
     {
@@ -874,6 +877,7 @@ MemWatchModel::CTParsingErrors MemWatchModel::importRootFromCTFile(QFile* const 
     delete m_rootNode;
     m_rootNode = importedRoot;
     endResetModel();
+    m_structNodes.clear();
   }
 
   return {parser.getErrorMessages(), parser.hasACriticalErrorOccured()};
@@ -993,8 +997,8 @@ void MemWatchModel::setStructMap(QMap<QString, StructDef*> structDefMap)
 
 void MemWatchModel::onStructNameChanged(const QString old_name, const QString new_name)
 {
-  StructDef* changedStruct = m_structDefMap.take(old_name);
-  m_structDefMap.insert(new_name, changedStruct);
+  if (m_structDefMap.contains(old_name))
+    m_structDefMap.insert(new_name, m_structDefMap.take(old_name));
 
   if (!m_structNodes.keys().contains(old_name))
     return;

@@ -130,9 +130,9 @@ void CheatEngineParser::parseCheatEntry(MemWatchTreeNode* node, const bool useDo
       {
         currentCheatEntryState.labelFound = true;
         label = m_xmlReader->readElementText().toStdString();
-        if (label.at(0) == '"')
+        if (label.starts_with('"'))
           label.erase(0, 1);
-        if (label.at(label.length() - 1) == '"')
+        if (label.ends_with('"'))
           label.erase(label.length() - 1, 1);
       }
       else if (m_xmlReader->name() == QString("VariableType"))

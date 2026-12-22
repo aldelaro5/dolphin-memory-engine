@@ -119,6 +119,15 @@ void MemViewer::calculateRowsAndCols()
     memoryValidityChanged(m_validMemory);  // ensure scrollbar is accurate
     verticalScrollBar()->setPageStep(m_numRows);
   }
+
+  const auto clampSelection{[this](int& x, int& y) {
+    x = std::min(x, m_numColumns - 1);
+    if (m_editingHex)
+      x -= x % m_sizeOfType;
+    y = std::min(y, m_numRows - 1);
+  }};
+  clampSelection(m_StartBytesSelectionPosX, m_StartBytesSelectionPosY);
+  clampSelection(m_EndBytesSelectionPosX, m_EndBytesSelectionPosY);
 }
 
 QSize MemViewer::sizeHint() const
@@ -1196,9 +1205,9 @@ bool MemViewer::handleNaviguationKey(const int key, bool shiftIsHeld)
     break;
   case Qt::Key_End:
     verticalScrollBar()->setValue(verticalScrollBar()->maximum());
-    m_StartBytesSelectionPosX = m_numColumns - 1;
+    m_StartBytesSelectionPosX = m_numColumns - (m_editingHex ? m_sizeOfType : 1);
     m_StartBytesSelectionPosY = m_numRows - 1;
-    m_EndBytesSelectionPosX = m_numColumns - 1;
+    m_EndBytesSelectionPosX = m_StartBytesSelectionPosX;
     m_EndBytesSelectionPosY = m_numRows - 1;
     m_selectionType = SelectionType::single;
     viewport()->update();

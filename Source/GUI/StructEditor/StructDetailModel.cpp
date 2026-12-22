@@ -190,6 +190,7 @@ bool StructDetailModel::dropMimeData(const QMimeData* data, Qt::DropAction actio
   if (action == Qt::MoveAction)
   {
     m_fields.remove(firstRow, count);
+    row = std::min(row, unmovedRowCount);
     for (int i = count - 1; i >= 0; i--)
     {
       m_fields.insert(row, fields.takeAt(i));

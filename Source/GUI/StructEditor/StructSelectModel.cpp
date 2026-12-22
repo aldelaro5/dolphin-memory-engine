@@ -287,8 +287,6 @@ bool StructSelectModel::dropMimeData(const QMimeData* data, Qt::DropAction actio
   int count;
   stream >> count;
 
-  StructTreeNode* oldParent = leastDeepNode->getParent();
-
   QStringList collisions{};
 
   for (int i = 0; i < count; ++i)
@@ -315,7 +313,8 @@ bool StructSelectModel::dropMimeData(const QMimeData* data, Qt::DropAction actio
 
     // A move is imperative here to not have the view collapse the source on its own.
     beginMoveRows(idx.parent(), srcNodeRow, srcNodeRow, parent, destMoveRow);
-    srcNode->getParent()->removeChild(srcNodeRow);
+    StructTreeNode* const oldParent = srcNode->getParent();
+    oldParent->removeChild(srcNodeRow);
     destParentNode->insertChild(row, srcNode);
     endMoveRows();
 

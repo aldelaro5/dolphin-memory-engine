@@ -644,7 +644,8 @@ void StructEditorWidget::checkStructDetailSave()
 
 void StructEditorWidget::getStructLength(QString name, int& len)
 {
-  len = getStructMap().find(name).value()->getLength();
+  StructDef* const def{getStructMap().value(name)};
+  len = def != nullptr ? def->getLength() : 0;
 }
 
 QStringList StructEditorWidget::checkForMapCycles(QMap<QString, QStringList> map, QString curName,
@@ -666,7 +667,8 @@ QStringList StructEditorWidget::checkForMapCycles(QMap<QString, QStringList> map
   if (!map.contains(curName))
     return cycle;
 
-  for (QString name : map[curName])
+  // take() avoids infinite recursion
+  for (QString name : map.take(curName))
   {
     if (name == origName)
       return {name};
@@ -1322,7 +1324,10 @@ void StructEditorWidget::readStructTreeFromFile(const QJsonObject& json,
                                                 QMap<QString, QString>& map, bool clearTree)
 {
   if (clearTree)
+  {
+    unloadStruct();
     m_structSelectModel->clearTree();
+  }
 
   readStructDefTreeFromJson(json, map);
 }

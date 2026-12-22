@@ -1,5 +1,6 @@
 #include "MemoryScanner.h"
 
+#include <algorithm>
 #include <memory>
 #include <string_view>
 
@@ -358,6 +359,8 @@ Common::MemOperationReturnCode MemScanner::nextScan(const MemScanner::ScanFilter
     {
       u32 offset = Common::dolphinAddrToOffset(i, aramAccessible);
       u32 ramIndex = Common::offsetToCacheIndex(offset, aramAccessible);
+      if (ramIndex + m_memSize > std::min<size_t>(ramSize, m_scanRAMCacheSize))
+        continue;
       if (isHitNextScan(filter, memoryToCompare1.get(), memoryToCompare2.get(), noOffset,
                         newerRAMCache.get(), m_memSize, ramIndex, wildcardMask))
       {
@@ -426,7 +429,7 @@ inline bool MemScanner::isHitNextScan(const MemScanner::ScanFilter filter,
   // in the case of PPC instructions, we don't want to do the same MemoryToString operation for
   // every address, so get it here once and use it later.
   std::string MemoryBackToString = "";
-  if (m_memType == Common::MemType::type_ppc)
+  if (m_memType == Common::MemType::type_ppc && filter == ScanFilter::exact)
   {
     MemoryBackToString = Common::formatMemoryToString(
         memoryToCompare1, m_memType, Common::getSizeForType(Common::MemType::type_ppc, m_memSize),
