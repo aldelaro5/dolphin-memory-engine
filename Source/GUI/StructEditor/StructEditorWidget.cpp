@@ -105,6 +105,12 @@ void StructEditorWidget::initialiseWidgets()
           &StructEditorWidget::onLengthChange);
   connect(m_structDetailModel, &StructDetailModel::modifyStructReference, this,
           &StructEditorWidget::onModifyStructReference);
+  // Skip removals (other fields can still use it)
+  connect(m_structDetailModel, &StructDetailModel::modifyStructPointerReference, this,
+          [this](const QString& nodeName, const QString& target, const bool addRef) {
+            if (addRef)
+              onModifyStructPointerReference(nodeName, target, true);
+          });
   connect(m_structDetailModel, &StructDetailModel::getStructLength, this,
           &StructEditorWidget::getStructLength);
 
@@ -460,6 +466,7 @@ void StructEditorWidget::onLengthChange(u32 newLength)
 void StructEditorWidget::onModifyStructReference(QString nodeName, QString target, bool addRef,
                                                  bool& ok)
 {
+  ok = true;
   if (addRef)
   {
     if (!m_structReferences.contains(target))
@@ -488,7 +495,6 @@ void StructEditorWidget::onModifyStructReference(QString nodeName, QString targe
       m_structReferences[target].removeAt(m_structReferences[target].indexOf(nodeName));
     if (m_structReferences[target].isEmpty())
       m_structReferences.remove(target);
-    ok = true;
   }
 }
 
@@ -1116,6 +1122,9 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
     QString parentName =
         curJsonNode->getParent() == nullptr ? "" : curJsonNode->getParent()->getNameSpace();
     bool namespaceChanged = jsonGroupsRenamed.contains(parentName);
+    const QString oldNodeName =
+        namespaceChanged ? curJsonNode->appendNameToNameSpace(jsonGroupsRenamed[parentName]) :
+                           curNodeName;
 
     StructTreeNode* curNode = m_structRootNode->findNode(curNodeName);
     if (curNode == nullptr)
@@ -1167,7 +1176,9 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
             QString oldPartialName = curNode->getName();
             StructTreeNode* nodeParent = curNode->getParent();
             QString newPartialName = getNextAvailableName(nodeParent, oldPartialName);
-            QString newName = (nodeParent->getNameSpace().isEmpty() ? "" : "::") + newPartialName;
+            QString newName =
+                (nodeParent->getNameSpace().isEmpty() ? "" : nodeParent->getNameSpace() + "::") +
+                newPartialName;
             QString msg = tr("%1 from file renamed to %2").arg(curNodeName).arg(newName);
             QMessageBox::warning(this, tr("Struct Renamed"), msg);
             curJsonNode->getStructDef()->setLabel(newPartialName);
@@ -1185,7 +1196,9 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
         QString oldPartialName = curNode->getName();
         StructTreeNode* nodeParent = curNode->getParent();
         QString newPartialName = getNextAvailableName(nodeParent, oldPartialName);
-        QString newName = (nodeParent->getNameSpace().isEmpty() ? "" : "::") + newPartialName;
+        QString newName =
+            (nodeParent->getNameSpace().isEmpty() ? "" : nodeParent->getNameSpace() + "::") +
+            newPartialName;
 
         QString msg = (curNode == groupNode ?
                            tr("There is already a group with the same name as the struct on file: "
@@ -1247,9 +1260,9 @@ void StructEditorWidget::readStructDefTreeFromJson(const QJsonObject& json,
     if (namespaceChanged)
     {
       if (curJsonNode->isGroup())
-        jsonGroupsRenamed.insert(parentName + curJsonNode->getName(), curNodeName);
+        jsonGroupsRenamed.insert(curJsonNode->getNameSpace(), oldNodeName);
       else
-        map.insert(parentName + curJsonNode->getName(), curNodeName);
+        map.insert(oldNodeName, curNodeName);
     }
 
     for (StructTreeNode* child : curJsonNode->getChildren())
