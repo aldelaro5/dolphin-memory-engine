@@ -58,6 +58,9 @@ public:
   void onExportAsCSV();
   void onCopyMemory();
   void onScannerActionToggled(bool checked);
+#ifdef __linux__
+  void onCreateDesktopEntry();
+#endif
   void onAbout();
   void onQuit();
 

@@ -38,6 +38,7 @@ endif(WIN32)
 
 if(UNIX AND NOT APPLE)
    set(DolphinProcessSrc DolphinProcess/Linux/LinuxDolphinProcess.cpp)
+   set(DesktopEntrySrc GUI/DesktopEntry.cpp)
 endif(UNIX AND NOT APPLE)
 
 if(APPLE)
@@ -70,6 +71,7 @@ set(SRCS ${DolphinProcessSrc}
          GUI/MemViewer/MemViewer.cpp
          GUI/MemViewer/MemViewerWidget.cpp
          GUI/MainWindow.cpp
+         ${DesktopEntrySrc}
          GUI/Widgets/AddressInputWidget.cpp
 				 GUI/StructEditor/StructEditorWidget.cpp
 				 GUI/StructEditor/StructDetailModel.cpp

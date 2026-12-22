@@ -3,6 +3,7 @@
 #include <QMessageBox>
 #include <QProcess>
 
+#include "GUI/DesktopEntry.h"
 #include "GUI/MainWindow.h"
 #include "GUI/Settings/SConfig.h"
 
@@ -63,6 +64,7 @@ int main(int argc, char** argv)
   QApplication app(argc, argv);
   QApplication::setApplicationName("Dolphin Memory Engine");
   QApplication::setApplicationVersion(APP_VERSION);
+  QApplication::setDesktopFileName(DesktopEntry::APP_ID);
 
   bool restartRequested{false};
   const int exitCode{runApplication(app, restartRequested)};

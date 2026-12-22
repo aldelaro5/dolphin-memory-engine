@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QShortcut>
 #include <QStatusBar>
@@ -33,6 +34,9 @@
 #include <QtEndian>
 #include <linux/capability.h>
 #include <sys/xattr.h>
+#include <unistd.h>
+
+#include "DesktopEntry.h"
 #endif
 
 namespace
@@ -40,7 +44,9 @@ namespace
 // A running AppImage is mounted read-only and nosuid, so setcap cannot apply to it.
 bool isAppImage()
 {
-  return !qEnvironmentVariableIsEmpty("APPIMAGE");
+  const QString appDir{QFileInfo(qEnvironmentVariable("APPDIR")).canonicalFilePath()};
+  return !qEnvironmentVariableIsEmpty("APPIMAGE") && !appDir.isEmpty() &&
+         QCoreApplication::applicationFilePath().startsWith(appDir + '/');
 }
 
 QString permissionFixCommand()
@@ -251,6 +257,9 @@ void MainWindow::makeMenus()
   m_menuFile->addAction(m_actCollapseGroupsOnSave);
   m_menuFile->addSeparator();
   m_menuFile->addAction(actOpenConfigDir);
+#ifdef __linux__
+  m_menuFile->addAction(tr("Create Desktop Entry..."), this, &MainWindow::onCreateDesktopEntry);
+#endif
   m_menuFile->addSeparator();
   m_menuFile->addAction(m_actQuit);
 
@@ -751,6 +760,35 @@ void MainWindow::onOpenSettings()
         static_cast<size_t>(SConfig::getInstance().getScannerShowThreshold()));
   }
 }
+
+#ifdef __linux__
+void MainWindow::onCreateDesktopEntry()
+{
+  const QString title{tr("Create Desktop Entry")};
+
+  if (geteuid() == 0)
+  {
+    QMessageBox::warning(this, title, tr("Not available when running as root"));
+    return;
+  }
+
+  QString question{tr("Add a desktop entry for easier access such as from your system menu?")};
+  if (QFile::exists(DesktopEntry::filePath()))
+    question += "\n\n" + tr("The existing entry will be replaced.");
+  if (QMessageBox::question(this, title, question, QMessageBox::Ok | QMessageBox::Cancel,
+                            QMessageBox::Ok) != QMessageBox::Ok)
+    return;
+
+  const QString executable{isAppImage() ? qEnvironmentVariable("APPIMAGE") :
+                                          QCoreApplication::applicationFilePath()};
+  const QString error{DesktopEntry::create(executable)};
+  if (error.isEmpty())
+    QMessageBox::information(this, title,
+                             tr("Desktop entry created:\n%1").arg(DesktopEntry::filePath()));
+  else
+    QMessageBox::critical(this, title, error);
+}
+#endif
 
 void MainWindow::onAbout()
 {
