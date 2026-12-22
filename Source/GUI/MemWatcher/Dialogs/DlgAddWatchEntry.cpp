@@ -678,8 +678,8 @@ void DlgAddWatchEntry::accept()
       m_entry->setLabel("No label");
     else
       m_entry->setLabel(m_txbLabel->text());
-    m_entry->setBase(Common::MemBase::base_decimal);
-    m_entry->setSignedUnsigned(false);
+    if (m_entry->getBase() == Common::MemBase::base_none)
+      m_entry->setBase(Common::MemBase::base_decimal);
     if (m_entry->getType() == Common::MemType::type_struct)
       m_entry->setStructName(m_structNames[m_structSelect->currentIndex()]);
     else
