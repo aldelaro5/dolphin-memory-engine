@@ -6,4 +6,4 @@ Comment=A RAM search program designed to search, track, and edit the emulated me
 Icon=dolphin-memory-engine
 TryExec=dolphin-memory-engine
 Exec=dolphin-memory-engine
-Categories=Game;Utility;
+Categories=Utility;

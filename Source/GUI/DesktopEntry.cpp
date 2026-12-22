@@ -69,7 +69,7 @@ QString create(const QString& executable)
       "Comment=Search, track, and edit the emulated memory of the Dolphin Emulator",
       "Icon=" + escapeString(iconPath),
       "Exec=" + escapeString(quoteExecArgument(executable)),
-      "Categories=Game;Utility;",
+      "Categories=Utility;",
       "Terminal=false",
       "StartupWMClass=" + QCoreApplication::applicationName(),
       "StartupNotify=true",
