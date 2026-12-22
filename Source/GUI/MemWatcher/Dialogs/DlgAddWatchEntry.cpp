@@ -340,7 +340,7 @@ void DlgAddWatchEntry::fillFields(MemWatchEntry* entry)
         QLabel* lblLevel = new QLabel(tr("Level %1:").arg(i + 1));
         QLineEdit* txbOffset = new QLineEdit();
         txbOffset->setFixedWidth(100);
-        txbOffset->setMaxLength(7);
+        txbOffset->setMaxLength(8);
         txbOffset->setText(QString::fromStdString(ss.str()));
         connect(txbOffset, &QLineEdit::textEdited, this, &DlgAddWatchEntry::onOffsetChanged);
         m_offsets.append(txbOffset);
@@ -722,11 +722,11 @@ bool DlgAddWatchEntry::validateAndSetOffset(int index)
   std::string offsetStr = m_offsets[index]->text().toStdString();
   std::stringstream ss(offsetStr);
   ss >> std::hex;
-  int offset = 0;
+  u32 offset = 0;
   ss >> offset;
   if (!ss.fail())
   {
-    m_entry->setPointerOffset(offset, index);
+    m_entry->setPointerOffset(static_cast<int>(offset), index);
     return true;
   }
   return false;

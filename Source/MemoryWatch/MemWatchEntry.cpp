@@ -805,9 +805,10 @@ void MemWatchEntry::readFromJson(const QJsonObject& json)
     for (auto i : pointerOffsets)
     {
       std::stringstream ssOffset(i.toString().toStdString());
-      int offset = 0;
+      // u32 for negative offsets
+      u32 offset = 0;
       ssOffset >> std::hex >> std::uppercase >> offset;
-      addOffset(offset);
+      addOffset(static_cast<int>(offset));
     }
   }
   else
