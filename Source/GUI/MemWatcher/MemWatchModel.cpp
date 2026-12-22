@@ -216,9 +216,14 @@ void MemWatchModel::addNodes(const std::vector<MemWatchTreeNode*>& nodes,
     }
     else
     {
-      parentNode = parentNode->getParent();
-      targetIndex = referenceIndex.parent();
-      rowIndex = parentNode->hasChildren() ? referenceIndex.row() + 1 : 0;
+      QModelIndex siblingIndex{referenceIndex};
+      while (siblingIndex.parent().isValid() &&
+             !getTreeNodeFromIndex(siblingIndex.parent())->isGroup())
+        siblingIndex = siblingIndex.parent();
+
+      targetIndex = siblingIndex.parent();
+      parentNode = getTreeNodeFromIndex(siblingIndex)->getParent();
+      rowIndex = parentNode->hasChildren() ? siblingIndex.row() + 1 : 0;
     }
   }
   else
