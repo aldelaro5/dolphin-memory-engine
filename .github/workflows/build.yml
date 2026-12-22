@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-24.04
     name: Clang-Format Check
     steps:
-      - uses: actions/checkout@v6
-      - uses: jidicula/clang-format-action@v4.18.0
+      - uses: actions/checkout@v7
+      - uses: jidicula/clang-format-action@v4.19.0
         with:
-          clang-format-version: '22'
+          clang-format-version: '23'
           check-path: Source
 
   build-windows:
@@ -38,7 +38,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v3
@@ -82,7 +82,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install Dependencies
         run: |
@@ -134,7 +134,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
